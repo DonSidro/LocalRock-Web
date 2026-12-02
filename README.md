@@ -130,6 +130,7 @@ Environment variables, all optional:
 | `LOCALROCK_DATA_DIR` | `data` | Where settings and the session are stored |
 | `LOCALROCK_ALLOWED_HOSTS` | none | Extra host names for the page while bound to loopback (for a reverse proxy) |
 | `LOCALROCK_DEBUG` | none | `1` logs every robot command |
+| `LOCALROCK_INGRESS_PROXY` | none | Home Assistant's ingress proxy address; set by the Home Assistant app |
 
 ### Using it from your phone or another computer
 
@@ -199,6 +200,19 @@ listens on all interfaces, so the password is required; compose refuses to start
   join the robot's `roborock-vacuum-...` Wi-Fi, so it is easiest on a machine with Wi-Fi; a
   headless server can do the rest and you can pair from a `npm start` copy on a laptop.
 
+## Run as a Home Assistant app
+
+LocalRock Web can run as an app (add-on) in Home Assistant OS or Supervised, with its own entry in
+the sidebar:
+
+1. In Home Assistant, go to **Settings → Apps → App store**, open the menu (⋮) → **Repositories**
+   and add `https://github.com/DonSidro/LocalRock-Web`.
+2. Install **LocalRock Web**, start it, and open **LocalRock** in the sidebar.
+
+It uses the same Docker image. Only signed-in Home Assistant users can open the panel, so it needs
+no password. To also open the page outside Home Assistant, set the app's **password** option and a
+host port for 8080 under **Network**; without a password that port refuses everyone.
+
 ## Try it without a robot
 
 The simulator is a stand-in local_roborock_server with an MQTT broker and two simulated vacuums
@@ -262,6 +276,8 @@ scripts/           end-to-end checks
 - By default the page is only reachable from this computer. State-changing requests must be JSON
   from the same origin, the WebSocket checks its origin, and unknown host names are refused, so
   other web sites open in your browser can't drive the robot.
+- As a Home Assistant app, requests from Home Assistant's ingress proxy (`172.30.32.2`) are let in
+  without the page password, since Home Assistant has already signed the user in.
 - Nothing is sent anywhere except your local_roborock_server and its MQTT broker.
 
 ## Status

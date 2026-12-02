@@ -39,6 +39,8 @@ export const config = {
   /** Built web files; served when present. */
   webDir: resolve(root, env('LOCALROCK_WEB_DIR') ?? 'dist/web'),
   /** Extra host names the page may be opened under (comma separated), besides localhost and HOST. */
+  /** Home Assistant's ingress proxy address: requests from it are already signed in to Home Assistant. */
+  ingressProxy: env('LOCALROCK_INGRESS_PROXY') ?? null,
   allowedHosts: (env('LOCALROCK_ALLOWED_HOSTS') ?? '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean),
 };
 

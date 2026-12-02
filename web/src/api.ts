@@ -35,5 +35,5 @@ export async function post<T = null>(path: string, body: unknown = {}): Promise<
 
 /** A robot action by name; see server/vacuumCalls.ts for the list. */
 export function call<T = null>(duid: string, name: string, args: Record<string, unknown> = {}): Promise<T> {
-  return post<T>(`/api/vacuums/${encodeURIComponent(duid)}/call`, { name, args });
+  return post<T>(`api/vacuums/${encodeURIComponent(duid)}/call`, { name, args });
 }

@@ -18,12 +18,12 @@ export function AppSettingsScreen() {
   const [permission, setPermission] = useState(typeof Notification === 'undefined' ? 'unsupported' : Notification.permission);
 
   useEffect(() => {
-    get<{ required: boolean }>('/api/auth').then((r) => setPagePassword(r.required)).catch(() => undefined);
+    get<{ required: boolean }>('api/auth').then((r) => setPagePassword(r.required)).catch(() => undefined);
   }, []);
 
   if (editServer) return <ServerScreen onDone={() => setEditServer(false)} onCancel={() => setEditServer(false)} />;
 
-  const notify = (change: Record<string, boolean>) => void attempt(() => post('/api/notify', change));
+  const notify = (change: Record<string, boolean>) => void attempt(() => post('api/notify', change));
 
   const enableAlerts = async (on: boolean) => {
     if (!on) return notify({ enabled: false });
@@ -112,7 +112,7 @@ export function AppSettingsScreen() {
         {pagePassword && (
           <Panel title="This page">
             <SettingRow title="Lock LocalRock Web" sub="Ask for the page password again in this browser.">
-              <button type="button" className="btn secondary sm" onClick={() => void post('/api/auth/logout').then(() => location.reload(), () => toast('Could not lock', true))}>Lock</button>
+              <button type="button" className="btn secondary sm" onClick={() => void post('api/auth/logout').then(() => location.reload(), () => toast('Could not lock', true))}>Lock</button>
             </SettingRow>
           </Panel>
         )}
@@ -135,7 +135,7 @@ export function AppSettingsScreen() {
           text="You'll need the email and login code again to control your vacuums."
           confirm="Sign out"
           danger
-          onConfirm={() => void attempt(() => post('/api/logout'))}
+          onConfirm={() => void attempt(() => post('api/logout'))}
           onClose={() => setConfirmLogout(false)}
         />
       )}

@@ -4,7 +4,8 @@ import { config, isLoopbackHost } from './config.js';
 import { attachWebSocket, createHttp } from './http.js';
 import { log } from './log.js';
 
-if (!isLoopbackHost(config.host) && !config.password && !config.insecureLan) {
+// Behind Home Assistant ingress, requests without a password are refused unless they come through it.
+if (!isLoopbackHost(config.host) && !config.password && !config.insecureLan && !config.ingressProxy) {
   log.error(
     `Refusing to serve on ${config.host} without a password: anyone on the network could control your robots ` +
     'and read your server session. Set LOCALROCK_PASSWORD, or set LOCALROCK_INSECURE_LAN=1 to accept the risk.',
@@ -27,6 +28,7 @@ server.listen(config.port, config.host, () => {
   log.info(`LocalRock Web on http://${shown}:${config.port}`);
   log.info(`Data folder: ${config.dataDir}`);
   if (config.password) log.info('The page asks for LOCALROCK_PASSWORD.');
+  if (config.ingressProxy) log.info(`Home Assistant panel enabled${config.password ? '' : '; direct access stays locked until you set a password'}.`);
 });
 
 function shutdown(): void {

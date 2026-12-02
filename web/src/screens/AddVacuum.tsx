@@ -33,7 +33,7 @@ export function AddVacuumScreen({ preselect = null }: { preselect?: string | nul
   const [timezone, setTimezone] = useState(() => Intl.DateTimeFormat().resolvedOptions().timeZone);
   const [busy, setBusy] = useState(false);
 
-  const refresh = () => get<OnboardingInfo>('/api/onboarding').then(setInfo).catch(() => undefined);
+  const refresh = () => get<OnboardingInfo>('api/onboarding').then(setInfo).catch(() => undefined);
   useEffect(() => {
     void refresh();
     const t = setInterval(() => void refresh(), 2_000);
@@ -53,7 +53,7 @@ export function AddVacuumScreen({ preselect = null }: { preselect?: string | nul
   const loadDevices = async () => {
     setBusy(true);
     await attempt(async () => {
-      const list = await post<OnboardingDevice[]>('/api/onboarding/devices', { adminPassword: adminPassword.trim() });
+      const list = await post<OnboardingDevice[]>('api/onboarding/devices', { adminPassword: adminPassword.trim() });
       setDevices(list);
       if (!duid || !list.some((d) => d.duid === duid)) setDuid(list[0]?.duid ?? null);
       if (list.length === 0) throw new Error('No vacuums are available for onboarding yet. Finish the cloud import / fetch-data step on the server first.');
@@ -63,7 +63,7 @@ export function AddVacuumScreen({ preselect = null }: { preselect?: string | nul
 
   const prepare = async () => {
     setBusy(true);
-    await attempt(() => post('/api/onboarding/prepare', { duid }), 'Pairing session started on the server');
+    await attempt(() => post('api/onboarding/prepare', { duid }), 'Pairing session started on the server');
     await refresh();
     setBusy(false);
   };
@@ -71,7 +71,7 @@ export function AddVacuumScreen({ preselect = null }: { preselect?: string | nul
   const send = async () => {
     setBusy(true);
     try { localStorage.setItem('localrock.wifiSsid', ssid.trim()); } catch { /* not kept */ }
-    await attempt(() => post('/api/onboarding/send', { ssid: ssid.trim(), password: wifiPassword, timezone, hotspot: hotspot.trim() || null }));
+    await attempt(() => post('api/onboarding/send', { ssid: ssid.trim(), password: wifiPassword, timezone, hotspot: hotspot.trim() || null }));
     await refresh();
     setBusy(false);
   };
@@ -142,7 +142,7 @@ export function AddVacuumScreen({ preselect = null }: { preselect?: string | nul
             <span className="small">{stepText(step)}</span>
           </div>
           {state?.serverStatus && <p className="small muted">{state.serverStatus}</p>}
-          {state?.running && <button type="button" className="btn secondary" onClick={() => void attempt(() => post('/api/onboarding/cancel')).then(refresh)}>Stop waiting</button>}
+          {state?.running && <button type="button" className="btn secondary" onClick={() => void attempt(() => post('api/onboarding/cancel')).then(refresh)}>Stop waiting</button>}
         </section>
 
         {state?.error && (
@@ -155,7 +155,7 @@ export function AddVacuumScreen({ preselect = null }: { preselect?: string | nul
           <div className="callout primary col">
             <h3>Robot connected</h3>
             <p>{state.result}</p>
-            <button type="button" className="btn" onClick={() => { void post('/api/devices/refresh').catch(() => undefined); navigate({ name: 'devices' }); }}>Go to my vacuums</button>
+            <button type="button" className="btn" onClick={() => { void post('api/devices/refresh').catch(() => undefined); navigate({ name: 'devices' }); }}>Go to my vacuums</button>
           </div>
         )}
       </div>

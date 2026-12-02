@@ -19,7 +19,7 @@ export function App() {
 
   useEffect(() => {
     const check = () => {
-      get<{ required: boolean; signedIn: boolean }>('/api/auth')
+      get<{ required: boolean; signedIn: boolean }>('api/auth')
         .then((r) => setGate(r.required && !r.signedIn ? 'password' : 'open'))
         .catch(() => setTimeout(check, 2_000));
     };
@@ -111,7 +111,7 @@ function Shell() {
           text="You'll need the email and login code again to control your vacuums."
           confirm="Sign out"
           danger
-          onConfirm={() => void attempt(() => post('/api/logout'))}
+          onConfirm={() => void attempt(() => post('api/logout'))}
           onClose={() => setConfirmLogout(false)}
         />
       )}
@@ -138,7 +138,7 @@ function Sidebar({ route, onSignOut }: { route: Route; onSignOut: () => void }) 
       </Link>
       <div className="nav-section">
         <span className="grow">Vacuums</span>
-        <IconButton icon="refresh" label="Refresh the list" busy={refreshing} disabled={refreshing} onClick={() => void attempt(() => post('/api/devices/refresh'))} />
+        <IconButton icon="refresh" label="Refresh the list" busy={refreshing} disabled={refreshing} onClick={() => void attempt(() => post('api/devices/refresh'))} />
       </div>
       <div className="nav-robots">
         {devices.map((d) => <RobotNavItem key={d.duid} device={d} current={d.duid === current} />)}
@@ -208,7 +208,7 @@ function Banners() {
       <div className="banner warn">
         <Icon name="wifi" />
         <span className="grow">Offline: can't reach the robots' message broker. Reconnecting...</span>
-        <button type="button" className="btn secondary sm" onClick={() => void attempt(() => post('/api/mqtt/retry'))}>Retry now</button>
+        <button type="button" className="btn secondary sm" onClick={() => void attempt(() => post('api/mqtt/retry'))}>Retry now</button>
       </div>
     );
   }

@@ -4,6 +4,14 @@
 # well as a named volume. PUID and PGID pick the user (default 1000, the image's "node" user).
 set -e
 
+# Running as a Home Assistant app: settings come from /data/options.json, and the sidebar panel
+# (ingress) reaches the page from Home Assistant's proxy address.
+if [ -f /data/options.json ]; then
+  export LOCALROCK_DATA_DIR=/data LOCALROCK_INGRESS_PROXY=172.30.32.2 HOST=0.0.0.0 PORT=8080
+  PW="$(node -e "process.stdout.write(String(require('/data/options.json').password || ''))")"
+  if [ -n "$PW" ]; then export LOCALROCK_PASSWORD="$PW"; fi
+fi
+
 DATA="${LOCALROCK_DATA_DIR:-/app/data}"
 
 if [ "$(id -u)" = "0" ]; then

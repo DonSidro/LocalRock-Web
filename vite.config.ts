@@ -9,6 +9,8 @@ const backend = `http://127.0.0.1:${process.env['PORT'] ?? 8080}`;
 
 export default defineConfig({
   root: fileURLToPath(new URL('./web', import.meta.url)),
+  // Relative asset paths, so the page also works under Home Assistant's ingress path.
+  base: './',
   plugins: [react()],
   define: { __APP_VERSION__: JSON.stringify(version) },
   build: {

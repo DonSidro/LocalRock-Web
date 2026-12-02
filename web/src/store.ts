@@ -167,7 +167,9 @@ function showAlert(alert: RobotAlert): void {
 
 export function connect(): void {
   if (socket) return;
-  const url = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws`;
+  // Relative to the page, so it also works under Home Assistant's ingress path.
+  const url = new URL('ws', location.href);
+  url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
   const ws = new WebSocket(url);
   socket = ws;
   ws.onopen = () => {

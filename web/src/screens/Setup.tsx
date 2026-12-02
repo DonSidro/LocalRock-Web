@@ -32,7 +32,7 @@ export function PasswordScreen({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      await post('/api/auth/login', { password });
+      await post('api/auth/login', { password });
       onDone();
     } catch (err) {
       setError((err as Error).message);
@@ -64,7 +64,7 @@ export function ServerScreen({ onDone, onCancel }: { onDone?: () => void; onCanc
   const submit = async (e: FormEvent) => {
     e.preventDefault();
     setBusy(true);
-    const ok = await attempt(() => post('/api/server', { url: trimmed, allowSelfSigned: selfSigned }));
+    const ok = await attempt(() => post('api/server', { url: trimmed, allowSelfSigned: selfSigned }));
     setBusy(false);
     if (ok) onDone?.();
   };
@@ -109,7 +109,7 @@ export function LoginScreen() {
     setBusy(true);
     setError(null);
     try {
-      await post('/api/login', { email: email.trim(), code: code.trim() });
+      await post('api/login', { email: email.trim(), code: code.trim() });
     } catch (err) {
       setError((err as Error).message);
     } finally {

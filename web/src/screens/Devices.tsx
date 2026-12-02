@@ -27,7 +27,7 @@ export function DeviceListScreen() {
         sub={homeName ?? undefined}
         actions={(
           <>
-            <button type="button" className="btn secondary" disabled={refreshing} onClick={() => void attempt(() => post('/api/devices/refresh'))}>
+            <button type="button" className="btn secondary" disabled={refreshing} onClick={() => void attempt(() => post('api/devices/refresh'))}>
               {refreshing ? <span className="spinner" /> : <Icon name="refresh" />}Refresh
             </button>
             <button type="button" className="btn" onClick={() => navigate({ name: 'add' })}><Icon name="add" />Add vacuum</button>
@@ -39,7 +39,7 @@ export function DeviceListScreen() {
           <div className="callout error">
             <Icon name="error" />
             <span className="grow">{error}</span>
-            <button type="button" className="btn secondary sm" onClick={() => void attempt(() => post('/api/devices/refresh'))}>Retry</button>
+            <button type="button" className="btn secondary sm" onClick={() => void attempt(() => post('api/devices/refresh'))}>Retry</button>
           </div>
         )}
         {devices.length === 0 && refreshing && <div className="empty"><Spinner big /></div>}

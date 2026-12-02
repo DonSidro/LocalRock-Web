@@ -31,8 +31,15 @@ function parseCookies(header: string | undefined): Record<string, string> {
   return out;
 }
 
-function authenticated(req: IncomingMessage): boolean {
-  if (!config.password) return true;
+/** Came through Home Assistant's sidebar panel, which only lets signed-in Home Assistant users in. */
+export function fromIngress(req: IncomingMessage): boolean {
+  return config.ingressProxy !== null && req.socket.remoteAddress?.replace(/^::ffff:/, '') === config.ingressProxy;
+}
+
+export function authenticated(req: IncomingMessage): boolean {
+  if (fromIngress(req)) return true;
+  // In Home Assistant without a password, only the sidebar panel gets in, not the direct port.
+  if (!config.password) return config.ingressProxy === null;
   const token = parseCookies(req.headers.cookie)[COOKIE];
   return token !== undefined && sessions.has(token);
 }
@@ -61,11 +68,14 @@ function hostAllowed(req: IncomingMessage): boolean {
 }
 
 /** A browser request from another site carries that site's Origin. */
-function sameOrigin(req: IncomingMessage): boolean {
+export function sameOrigin(req: IncomingMessage): boolean {
   const origin = req.headers.origin;
   if (!origin) return true;
+  // Through ingress, the host the browser sees is in X-Forwarded-Host (set by Home Assistant).
+  const forwarded = req.headers['x-forwarded-host'];
+  const host = fromIngress(req) && typeof forwarded === 'string' ? forwarded.split(',')[0]!.trim() : req.headers.host;
   try {
-    return new URL(origin).host.toLowerCase() === (req.headers.host ?? '').toLowerCase();
+    return new URL(origin).host.toLowerCase() === (host ?? '').toLowerCase();
   } catch {
     return false;
   }
@@ -101,7 +111,8 @@ export function createHttp(app: App) {
       return;
     }
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    res.setHeader('X-Frame-Options', 'DENY');
+    // Home Assistant shows the page in a frame on its own origin.
+    res.setHeader('X-Frame-Options', fromIngress(req) ? 'SAMEORIGIN' : 'DENY');
     res.setHeader('Referrer-Policy', 'no-referrer');
     next();
   });
@@ -123,7 +134,7 @@ export function createHttp(app: App) {
   web.use('/api', express.json({ limit: '2mb' }));
 
   // ---- Page password ----
-  web.get('/api/auth', (req, res) => { res.json({ ok: true, result: { required: config.password !== null, signedIn: authenticated(req) } }); });
+  web.get('/api/auth', (req, res) => { res.json({ ok: true, result: { required: !fromIngress(req) && (config.password !== null || config.ingressProxy !== null), signedIn: authenticated(req) } }); });
   web.post('/api/auth/login', wrap(async (req, res) => {
     const given = str(obj(req.body)['password'], 'password', 256);
     if (!config.password || !passwordMatches(given)) {

@@ -1,0 +1,26 @@
+name: LocalRock Web
+# Must match a published image tag (git tag v1.1.0 publishes ghcr.io/donsidro/localrock-web:1.1.0).
+version: "1.1.0"
+slug: localrock_web
+description: Control your Roborock vacuums through your local_roborock_server.
+url: "https://github.com/DonSidro/LocalRock-Web"
+image: "ghcr.io/donsidro/localrock-web"
+arch:
+  - amd64
+  - aarch64
+  - armv7
+init: false
+startup: application
+boot: auto
+ingress: true
+ingress_port: 8080
+panel_icon: mdi:robot-vacuum
+panel_title: LocalRock
+ports:
+  8080/tcp: null
+ports_description:
+  8080/tcp: Open the page outside Home Assistant (needs a password; off by default)
+options:
+  password: ""
+schema:
+  password: password?
