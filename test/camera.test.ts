@@ -10,6 +10,7 @@ describe('camera models', () => {
   it('the S7 MaxV is tested, a known list is experimental, everything else is hidden', () => {
     expect(cameraModelSupport('roborock.vacuum.a27')).toBe('TESTED');
     expect(cameraModelSupport('roborock.vacuum.a144')).toBe('EXPERIMENTAL');
+    expect(cameraModelSupport('roborock.vacuum.a245')).toBe('EXPERIMENTAL');
     expect(cameraModelSupport('roborock.vacuum.a70')).toBe('UNAVAILABLE');
     expect(cameraModelSupport(null)).toBe('UNAVAILABLE');
   });
