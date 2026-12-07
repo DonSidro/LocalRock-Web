@@ -63,7 +63,7 @@ export const ZONE_COLORS = {
   NO_MOP: { fill: 'rgba(33, 150, 243, 0.2)', stroke: 'rgba(33, 150, 243, 0.8)', solid: '#2196f3' },
   CARPET: { fill: 'rgba(161, 136, 127, 0.25)', stroke: 'rgba(161, 136, 127, 0.8)', solid: '#a1887f' },
   THRESHOLD: { fill: 'rgba(255, 179, 0, 0.4)', stroke: 'rgba(255, 179, 0, 1)', solid: '#ffb300' },
-  ERASER: { fill: 'rgba(0, 0, 0, 0)', stroke: 'rgba(0, 0, 0, 0)', solid: '#000000' },
+  ERASER: { fill: 'rgba(69, 90, 100, 0.22)', stroke: 'rgba(69, 90, 100, 0.95)', solid: '#455a64' },
 } as const;
 export const WALL_COLOR = '#e53935';
 
@@ -281,7 +281,9 @@ export function drawZone(ctx: CanvasRenderingContext2D, zone: MapZone, toScreen:
   ctx.fill();
   ctx.strokeStyle = c.stroke;
   ctx.lineWidth = lineWidth;
+  ctx.setLineDash(zone.kind === 'ERASER' ? [6, 4] : []);
   ctx.stroke();
+  ctx.setLineDash([]);
   ctx.globalAlpha = 1;
 }
 
@@ -300,6 +302,7 @@ export function drawWall(ctx: CanvasRenderingContext2D, wall: VirtualWall, toScr
 }
 
 export function drawRestrictions(ctx: CanvasRenderingContext2D, map: ParsedMap, toScreen: ToScreen): void {
+  for (const z of map.eraserZones) drawZone(ctx, z, toScreen);
   for (const z of map.carpetAreas) drawZone(ctx, z, toScreen);
   for (const z of map.thresholds) drawZone(ctx, z, toScreen);
   for (const z of map.noMopZones) drawZone(ctx, z, toScreen);

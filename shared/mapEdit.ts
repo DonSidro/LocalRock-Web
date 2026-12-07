@@ -1,3 +1,4 @@
+import { newFeatureBit } from './codes.js';
 import type { ParsedMap } from './map.js';
 
 /*
@@ -19,10 +20,15 @@ export function mapIndexBlocker(mapIndex: number | null): string | null {
   return mapIndex === null ? 'Saving map edits is only supported on robots with a single saved map for now.' : null;
 }
 
-export type UnsupportedKind = 'CARPET' | 'THRESHOLD';
+export type UnsupportedKind = 'CARPET' | 'THRESHOLD' | 'ERASER';
+
+/** The most removed areas app_set_beautify_blocks is sent with. */
+export const MAX_ERASER_ZONES = 10;
 
 /** new_feature_info bit for drawing carpet areas (python-roborock is_map_carpet_add_support). */
 const MAP_CARPET_ADD_BIT = 30;
+/** new_feature_info_str bit for the map eraser (python-roborock NewFeatureStrBit). */
+const MAP_ERASER_BIT = 71;
 /** Masks over the last 8 characters of new_feature_info_str for thresholds (is_support_custom_door_sill / smart_door_sill). */
 const CUSTOM_DOOR_SILL_MASK = 32;
 const SMART_DOOR_SILL_MASK = 1024;
@@ -33,18 +39,26 @@ const SMART_DOOR_SILL_MASK = 1024;
  * commands with unknown_method. An unknown flag blocks nothing, and neither does a kind the map already
  * holds: the robot plainly stores those.
  */
+/** True when the hex flags are long enough to hold bit 71 and that bit is off. A missing or short flag blocks nothing. */
+function eraserBitOff(newFeatureInfoStr: string | null): boolean {
+  if (!newFeatureInfoStr || !/^[0-9a-fA-F]+$/.test(newFeatureInfoStr)) return false;
+  if (newFeatureInfoStr.length < 1 + Math.floor(MAP_ERASER_BIT / 4)) return false;
+  return !newFeatureBit(newFeatureInfoStr, MAP_ERASER_BIT);
+}
+
 export function advertisedUnsupportedMapEdits(
-  newFeatureInfo: string | null, newFeatureInfoStr: string | null, mapHasCarpets: boolean, mapHasThresholds: boolean,
+  newFeatureInfo: string | null, newFeatureInfoStr: string | null, mapHasCarpets: boolean, mapHasThresholds: boolean, mapHasErasers: boolean,
 ): UnsupportedKind[] {
   const out: UnsupportedKind[] = [];
   if (newFeatureInfo !== null && /^\d+$/.test(newFeatureInfo) && ((BigInt(newFeatureInfo) >> BigInt(MAP_CARPET_ADD_BIT)) & 1n) === 0n && !mapHasCarpets) out.push('CARPET');
   const low = newFeatureInfoStr && newFeatureInfoStr.length >= 8 ? parseInt(newFeatureInfoStr.slice(-8), 16) : NaN;
   if (!Number.isNaN(low) && (low & (CUSTOM_DOOR_SILL_MASK | SMART_DOOR_SILL_MASK)) === 0 && !mapHasThresholds) out.push('THRESHOLD');
+  if (eraserBitOff(newFeatureInfoStr) && !mapHasErasers) out.push('ERASER');
   return out;
 }
 
 function unsupportedKindsText(kinds: UnsupportedKind[]): string {
-  return [kinds.includes('CARPET') ? 'carpet areas' : null, kinds.includes('THRESHOLD') ? 'thresholds' : null].filter(Boolean).join(' or ');
+  return [kinds.includes('CARPET') ? 'carpet areas' : null, kinds.includes('THRESHOLD') ? 'thresholds' : null, kinds.includes('ERASER') ? 'removed areas' : null].filter(Boolean).join(' or ');
 }
 
 /** What to tell the user after a save in which the robot refused `refused`. */
