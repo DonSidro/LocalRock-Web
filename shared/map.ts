@@ -9,7 +9,7 @@ import type { MapObstacle, PatrolPoint } from './obstacles.js';
  *   canvas     cell space scaled to the size the bitmap is drawn at
  */
 
-/** ERASER is an area removed with the official app's Remove tool (legacy block 47); it is never edited or sent. */
+/** ERASER is an area removed with the map eraser (legacy block 47), written with app_set_beautify_blocks. */
 export type ZoneKind = 'NO_GO' | 'NO_MOP' | 'CARPET' | 'THRESHOLD' | 'ERASER';
 export type MapFormat = 'LEGACY' | 'B01';
 

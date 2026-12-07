@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanSequenceFor, customizeCleanModeData, encodeCarpetAreaParams, encodeGroundMaterialParams, encodeNameMultiMapParams,
-  encodeThresholdParams, labStatusData, mergeSegmentData, nameSegmentData, parseCleanSequence, parseCustomizeCleanMode,
+  encodeBeautifyBlocksParams, encodeThresholdParams, labStatusData, mergeSegmentData, nameSegmentData, parseCleanSequence, parseCustomizeCleanMode,
   parseSegmentRenumbering, roomCleanModesStored, saveMapData, sendDataCommand, splitLineAttempts, splitSegmentData,
   withRetry, SPLIT_FAILED_CODE, PARAM_FORMAT_REFUSED_CODE,
 } from '../server/vacuum/commands.js';
@@ -85,6 +85,18 @@ describe('map edit payloads', () => {
     const rect = zone([24837, 26196, 25629, 26196, 25629, 25404, 24837, 25404], 'CARPET');
     expect(j(encodeCarpetAreaParams([round, rect], 0, true)))
       .toBe('{"flags":[104064768,36929536],"map_index":0,"type":1,"zone_data":[[25744,26784,26536,26784,26536,25992,25744,25992],[24837,26196,25629,26196,25629,25404,24837,25404]]}');
+  });
+
+  it('removed areas are the whole list of bounding boxes', () => {
+    const removed = rectZone(4000, 1000, 1500, 3500, 'ERASER');
+    expect(j(encodeBeautifyBlocksParams([removed], 0)))
+      .toBe('{"map_index":0,"data":[[0,1500,3500,4000,3500,4000,1000,1500,1000]]}');
+    expect(j(encodeBeautifyBlocksParams([], 1))).toBe('{"map_index":1,"data":[]}');
+    // A rotated shape still sends its axis-aligned bounds, which is what the robot erases.
+    const tilted = zone([1000, 2000, 1500, 3000, 2500, 2500, 2000, 1500], 'ERASER');
+    expect(j(encodeBeautifyBlocksParams([tilted], 0)))
+      .toBe('{"map_index":0,"data":[[0,1000,3000,2500,3000,2500,1500,1000,1500]]}');
+    expect(() => encodeBeautifyBlocksParams(Array.from({ length: 11 }, () => removed), 0)).toThrow(MapEditError);
   });
 
   it('threshold strips rebuild the official app thresholds within 1 mm', () => {

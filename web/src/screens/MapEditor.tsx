@@ -6,7 +6,7 @@ import {
   translateWall, translateZone, wallFitsMap, wallWithEnd, zoneCenter, zoneContains, zoneCorners, zoneFitsMap,
   type MapZone, type ParsedMap, type VirtualWall, type ZoneKind,
 } from '../../../shared/map';
-import { advertisedUnsupportedMapEdits, editBlockedReason, mapIndexBlocker, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
+import { MAX_ERASER_ZONES, advertisedUnsupportedMapEdits, editBlockedReason, mapIndexBlocker, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
 import { restrictionsMatch } from '../../../shared/verification';
 import { call } from '../api';
 import { Icon, type IconName } from '../icons';
@@ -21,16 +21,16 @@ import { ConfirmDialog, Empty, Field, IconButton, Panel, Select, Spinner, isTypi
 /*
  * Map editor, ported from LocalRock's MapEditScreen.kt.
  *
- * Zones: no-go zones, walls, carpets and thresholds are edited locally and saved together. Each
- * kind is written as a complete set, so what is removed here is removed from the robot. Shapes
- * nobody touched keep their original corners.
+ * Zones: no-go zones, walls, carpets, thresholds and removed areas are edited locally and saved
+ * together. Each kind is written as a complete set, so what is removed here is removed from the
+ * robot. Shapes nobody touched keep their original corners. Removed areas stay axis-aligned.
  *
  * Rooms: rename, floor type, split and merge, each sent at once and only reported done once the
  * robot's next map shows it.
  */
 
 type Mode = 'ZONES' | 'ROOMS';
-type Tool = 'NO_GO' | 'WALL' | 'CARPET' | 'THRESHOLD';
+type Tool = 'NO_GO' | 'WALL' | 'CARPET' | 'THRESHOLD' | 'ERASER';
 type Selection = { type: 'zone'; index: number } | { type: 'wall'; index: number };
 type RoomAction = { kind: 'none' } | { kind: 'split'; segment: number } | { kind: 'merge'; segment: number };
 type DragTarget = { kind: 'body' } | { kind: 'corner'; index: number } | { kind: 'rotate' } | { kind: 'end'; end: 0 | 1 };
@@ -57,11 +57,13 @@ const TOOLS: Array<{ tool: Tool; label: string; icon: IconName; color: string }>
   { tool: 'WALL', label: 'Wall', icon: 'wall', color: WALL_COLOR },
   { tool: 'CARPET', label: 'Carpet', icon: 'texture', color: ZONE_COLORS.CARPET.solid },
   { tool: 'THRESHOLD', label: 'Threshold', icon: 'door', color: ZONE_COLORS.THRESHOLD.solid },
+  { tool: 'ERASER', label: 'Remove', icon: 'eraser', color: ZONE_COLORS.ERASER.solid },
 ];
 
 const restrictionZones = (zones: MapZone[]) => zones.filter((z) => z.kind === 'NO_GO' || z.kind === 'NO_MOP');
-/** Round carpets only move: what the robot makes of a stretched or rotated one is unknown. */
-const canRotateOrResize = (z: MapZone) => z.kind === 'NO_GO' || (z.kind === 'CARPET' && !isRoundCarpet(z));
+/** Round carpets only move: what the robot makes of a stretched or rotated one is unknown. Removed areas resize but stay rectangles. */
+const canResize = (z: MapZone) => z.kind === 'NO_GO' || z.kind === 'ERASER' || (z.kind === 'CARPET' && !isRoundCarpet(z));
+const canRotate = (z: MapZone) => z.kind === 'NO_GO' || (z.kind === 'CARPET' && !isRoundCarpet(z));
 
 function kindTitle(kind: ZoneKind | null, round = false): string {
   switch (kind) {
@@ -79,7 +81,8 @@ function kindHelp(kind: ZoneKind | null, round: boolean): string {
   switch (kind) {
     case null: case 'THRESHOLD': return 'Drag to move, drag the ends to reshape.';
     case 'NO_GO': case 'CARPET': return 'Drag to move. Corners resize, the knob rotates.';
-    case 'NO_MOP': case 'ERASER': return "Set in the Roborock app. LocalRock can't change it yet.";
+    case 'ERASER': return 'Drag to move. Corners resize. A removed area stays a rectangle.';
+    case 'NO_MOP': return "Set in the Roborock app. LocalRock can't change it yet.";
   }
 }
 
@@ -115,7 +118,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
   // Follow the robot's map until the user starts editing; then local edits own the state.
   useEffect(() => {
     if (!dirty && map) {
-      setZones([...map.noGoZones, ...map.noMopZones, ...map.carpetAreas, ...map.thresholds]);
+      setZones([...map.noGoZones, ...map.noMopZones, ...map.carpetAreas, ...map.thresholds, ...map.eraserZones]);
       setWalls(map.virtualWalls);
       setSelection(null);
     }
@@ -186,13 +189,14 @@ export function MapEditorScreen({ duid }: { duid: string }) {
   const restrictionsChanged = !restrictionsMatch(map, zones.filter((z) => z.kind === 'NO_GO'), map.noMopZones, walls);
   const vertices = restrictionVertexCount(walls.length, restrictionZones(zones).length);
   const editable = blockedReason === null && !working;
-  const unsupported = advertisedUnsupportedMapEdits(snap.featureSet, snap.newFeatureSet, map.carpetAreas.length > 0, map.thresholds.length > 0);
+  const unsupported = advertisedUnsupportedMapEdits(snap.featureSet, snap.newFeatureSet, map.carpetAreas.length > 0, map.thresholds.length > 0, map.eraserZones.length > 0);
   const toolEnabled = (t: Tool) => editable && (t === 'NO_GO' || t === 'WALL' ? saveBlocker === null : indexBlocker === null && !unsupported.includes(t));
   const selectedZone = selection?.type === 'zone' ? zones[selection.index] ?? null : null;
   const canModifySelection = editable && (selection?.type === 'wall'
     ? saveBlocker === null
     : selectedZone?.kind === 'NO_GO' ? saveBlocker === null
-      : selectedZone?.kind === 'CARPET' || selectedZone?.kind === 'THRESHOLD' ? indexBlocker === null
+      : selectedZone?.kind === 'CARPET' || selectedZone?.kind === 'THRESHOLD' || selectedZone?.kind === 'ERASER'
+        ? indexBlocker === null && !unsupported.includes(selectedZone.kind)
         : false);
   const canSave = blockedReason === null && floorsLoaded && indexBlocker === null && (saveBlocker === null || !restrictionsChanged);
 
@@ -222,12 +226,16 @@ export function MapEditorScreen({ duid }: { duid: string }) {
       setNotice({ text: `The robot stores at most ${MAX_RESTRICTION_VERTICES} zone and wall points. Remove one first.`, error: true });
       return;
     }
+    if (t === 'ERASER' && zones.filter((z) => z.kind === 'ERASER').length >= MAX_ERASER_ZONES) {
+      setNotice({ text: `The robot stores at most ${MAX_ERASER_ZONES} removed areas. Delete one first.`, error: true });
+      return;
+    }
     if (t === 'WALL') {
       const w = Math.trunc((half * 6) / 5);
       setWalls([...walls, { x0: cx - w, y0: cy, x1: cx + w, y1: cy }]);
       setSelection({ type: 'wall', index: walls.length });
     } else {
-      const zone = t === 'NO_GO' ? rectZone(cx - half, cy - half, cx + half, cy + half, 'NO_GO')
+      const zone = t === 'NO_GO' || t === 'ERASER' ? rectZone(cx - half, cy - half, cx + half, cy + half, t)
         : t === 'CARPET' ? rectZone(cx - Math.trunc((half * 8) / 5), cy - half, cx + Math.trunc((half * 8) / 5), cy + half, 'CARPET')
           // A doorway is roughly 0.9 m whatever the zoom.
           : thresholdStrip([cx - 450, cy], [cx + 450, cy]);
@@ -255,8 +263,9 @@ export function MapEditorScreen({ duid }: { duid: string }) {
       const [a, b] = thresholdCenterLine(z);
       return [{ target: { kind: 'end', end: 0 }, ...scr(a[0], a[1]) }, { target: { kind: 'end', end: 1 }, ...scr(b[0], b[1]) }];
     }
-    if (!canRotateOrResize(z)) return [];
+    if (!canResize(z)) return [];
     const corners = zoneCorners(z).map(([x, y]) => scr(x, y));
+    if (!canRotate(z)) return corners.map((p, i) => ({ target: { kind: 'corner', index: i } as DragTarget, ...p }));
     const [cmx, cmy] = zoneCenter(z);
     const c = scr(Math.trunc(cmx), Math.trunc(cmy));
     const mid = { x: (corners[0]!.x + corners[1]!.x) / 2, y: (corners[0]!.y + corners[1]!.y) / 2 };
@@ -599,14 +608,15 @@ export function MapEditorScreen({ duid }: { duid: string }) {
       {confirmSave && (
         <ConfirmDialog
           title="Save to robot?"
-          text={`The robot will keep exactly these: ${zones.filter((z) => z.kind === 'NO_GO').length} no-go zone(s), ${walls.length} wall(s), ${zones.filter((z) => z.kind === 'CARPET').length} carpet area(s) and ${zones.filter((z) => z.kind === 'THRESHOLD').length} threshold(s). Anything removed here is removed from the robot.`}
+          text={`The robot will keep exactly these: ${zones.filter((z) => z.kind === 'NO_GO').length} no-go zone(s), ${walls.length} wall(s), ${zones.filter((z) => z.kind === 'CARPET').length} carpet area(s), ${zones.filter((z) => z.kind === 'THRESHOLD').length} threshold(s) and ${zones.filter((z) => z.kind === 'ERASER').length} removed area(s). Anything removed here is removed from the robot.`}
           confirm="Save"
           onConfirm={() => {
             const noGoZones = zones.filter((z) => z.kind === 'NO_GO');
             const carpets = zones.filter((z) => z.kind === 'CARPET');
             const thresholds = zones.filter((z) => z.kind === 'THRESHOLD');
+            const erasers = zones.filter((z) => z.kind === 'ERASER');
             void runEdit("Saved. The robot's map shows the changes.", async () => {
-              await call(duid, 'saveMapEdits', { noGoZones, walls, carpets, thresholds });
+              await call(duid, 'saveMapEdits', { noGoZones, walls, carpets, thresholds, erasers });
               setDirty(false);
               setSelection(null);
               return null;
