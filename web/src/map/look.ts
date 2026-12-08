@@ -489,3 +489,33 @@ export function floorPlanTouches(zones: FloorPlanZone[]): Array<[number, number]
   }
   return [...touches.values()];
 }
+
+/** How many colour steps a route coloured by time is drawn in: smooth enough to read, few enough strokes for a phone. */
+export const ROUTE_TIME_STEPS = 24;
+
+/** The time gradient's stops, from the start of the run to the robot. */
+const ROUTE_TIME_STOPS: Array<[number, number, number]> = [
+  [255, 140, 66],
+  [232, 82, 160],
+  [84, 140, 255],
+  [52, 199, 120],
+];
+
+/** The time gradient's colour at t, from 0 (start of the run) to 1 (the robot). */
+export function routeTimeColor(t: number): string {
+  const at = Math.min(1, Math.max(0, t)) * (ROUTE_TIME_STOPS.length - 1);
+  const i = Math.min(ROUTE_TIME_STOPS.length - 2, Math.floor(at));
+  const a = ROUTE_TIME_STOPS[i]!;
+  const b = ROUTE_TIME_STOPS[i + 1]!;
+  const mix = (k: number) => Math.round(a[k]! + (b[k]! - a[k]!) * (at - i));
+  return `rgb(${mix(0)},${mix(1)},${mix(2)})`;
+}
+
+/**
+ * Which colour step the route's segment ending at point i (1 to count - 1) is drawn in. The points
+ * come in the order the robot drove, so the steps follow the run from start to finish.
+ */
+export function routeTimeStep(i: number, count: number): number {
+  const steps = Math.min(ROUTE_TIME_STEPS, count - 1);
+  return Math.min(steps - 1, Math.floor(((i - 1) * steps) / (count - 1)));
+}

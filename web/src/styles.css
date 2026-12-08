@@ -698,6 +698,7 @@ kbd {
   background: rgba(40, 46, 50, 0.85); color: #fff; font: 700 12px/1 Roboto, "Segoe UI", system-ui, sans-serif; cursor: pointer;
 }
 .map-view-btn:hover { background: rgba(60, 68, 74, 0.95); }
+.map-view-btn.on { background: var(--primary); color: var(--on-primary); }
 .map-view-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .map-pill { display: inline-flex; align-items: center; gap: 6px; max-width: 320px; padding: 5px 10px; border-radius: 8px; background: var(--surface-highest); font-size: 13px; font-weight: 600; }
 .map-pill.primary { background: var(--primary); color: var(--on-primary); }
