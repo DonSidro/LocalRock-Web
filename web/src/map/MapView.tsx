@@ -85,10 +85,10 @@ const TILT_DEGREES_PER_PX = 0.25;
 const TURN_DEGREES_PER_PX = 0.4;
 const TOUCH_TILT_DEGREES_PER_PX = 0.05 * 4;
 
-interface ViewPrefs { rotation: number; yaw3d: number; tilt3d: number; is3d: boolean }
+interface ViewPrefs { rotation: number; yaw3d: number; tilt3d: number; is3d: boolean; routeByTime: boolean }
 
 function loadPrefs(key: string | undefined): ViewPrefs {
-  const prefs: ViewPrefs = { rotation: 0, yaw3d: DEFAULT_3D_YAW, tilt3d: DEFAULT_3D_TILT, is3d: false };
+  const prefs: ViewPrefs = { rotation: 0, yaw3d: DEFAULT_3D_YAW, tilt3d: DEFAULT_3D_TILT, is3d: false, routeByTime: false };
   if (!key) return prefs;
   try {
     const raw = JSON.parse(localStorage.getItem(`localrock.mapView.${key}`) ?? '{}') as Partial<ViewPrefs>;
@@ -96,6 +96,7 @@ function loadPrefs(key: string | undefined): ViewPrefs {
     if (typeof raw.yaw3d === 'number' && Number.isFinite(raw.yaw3d)) prefs.yaw3d = raw.yaw3d;
     if (typeof raw.tilt3d === 'number' && raw.tilt3d >= 0 && raw.tilt3d <= MAP_3D_MAX_TILT) prefs.tilt3d = raw.tilt3d;
     prefs.is3d = raw.is3d === true;
+    prefs.routeByTime = raw.routeByTime === true;
   } catch { /* defaults */ }
   return prefs;
 }
@@ -239,7 +240,7 @@ export const MapView = forwardRef<MapViewApi, Props>(function MapView(props, ref
     const ts = toScreen;
     if (p.drawFurniture ?? true) drawFurniture(ctx, m, ts, v.k);
     if (p.drawRestrictions ?? true) drawRestrictions(ctx, m, ts);
-    drawRoute(ctx, m, palette, ts, v.k, p.faintRoute ?? false);
+    drawRoute(ctx, m, palette, ts, v.k, p.faintRoute ?? false, prefsRef.current.routeByTime);
     drawMarkers(ctx, m, palette, ts, v.k);
     if (threeD && walls) {
       // Walls rise by stacking the wall layer at climbing heights, then capping it with the lighter top.
@@ -496,6 +497,11 @@ export const MapView = forwardRef<MapViewApi, Props>(function MapView(props, ref
               {is3d ? '3D' : '2D'}
             </button>
           )}
+          <button type="button" className={`map-view-btn ${prefs.routeByTime ? 'on' : ''}`} onClick={() => setPrefs({ routeByTime: !prefs.routeByTime })}
+            title={prefs.routeByTime ? 'Show the route in one colour' : 'Colour the route by time, from the start of the run to the robot'}
+            aria-label="Colour the route by time" aria-pressed={prefs.routeByTime}>
+            <Icon name="schedule" size={18} />
+          </button>
           <button type="button" className="map-view-btn" onClick={rotate} title="Rotate the map 90°" aria-label="Rotate the map 90°">
             <Icon name="rotate" size={18} />
           </button>

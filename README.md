@@ -43,8 +43,9 @@ Everything the app does, laid out for a desktop browser:
 - The map drawn the way the Roborock app does: the official four room colours, wood, tile and carpet
   textures, smooth edges, the floor-plan outline with doors where the robot sends one, removed areas
   left out, the route with the ground it covered, room names on pills with a room-type badge. Turn it
-  in quarter turns, or show it as a 3D model (right-drag or Ctrl+drag, two fingers on touch, to turn
-  and tilt); both are remembered per robot in the browser. Robots show the name their model is sold
+  in quarter turns, show it as a 3D model (right-drag or Ctrl+drag, two fingers on touch, to turn
+  and tilt), or colour the route by time, from orange where the run started to green at the robot;
+  all three are remembered per robot in the browser. Robots show the name their model is sold
   under. Where a robot's room outlines are plain boxes that spill past its walls (seen on a Qrevo
   Curv 2 Flow), the map is drawn from its cells instead
 - Keyboard shortcuts: C clean / pause / resume, D dock, R refresh the map, 1-3 map tools, Esc to

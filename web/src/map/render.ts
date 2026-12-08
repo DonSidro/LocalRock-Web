@@ -1,7 +1,8 @@
 import { erasedCells, isRoundCarpet, mmToCell, roomIdAtCell, zoneBounds, type MapZone, type ParsedMap, type VirtualWall } from '../../../shared/map';
 import {
   OFFICIAL_ROOM_COLORS, carpetShade, flatWallRoom, floorPattern, floorPlanShapes, mapOutlineLoops, rgb, roomBorderEdges,
-  roomColorSlots, shaded, textureShade, vividOf, type FloorPattern, type FloorPlanShape,
+  ROUTE_TIME_STEPS, roomColorSlots, routeTimeColor, routeTimeStep, shaded, textureShade, vividOf, type FloorPattern,
+  type FloorPlanShape,
 } from './look';
 import type { MapTransform } from './view';
 import { furnitureSymbol, furnitureSymbolOps, mapFurniture, quadPoint } from '../../../shared/furniture';
@@ -315,38 +316,67 @@ const inside = (map: ParsedMap, x: number, y: number) => {
 /**
  * The route as vectors: a wide faint band for the ground covered (a robot's width), the thin line
  * of the route over it, and the trips to wash the mop dashed. A faint route is a thin line alone,
- * for a robot that isn't cleaning. pxPerCell sizes the band and line with the zoom.
+ * for a robot that isn't cleaning. pxPerCell sizes the band and line with the zoom. byTime colours
+ * the thin line, faint or not, from the start of the run to the robot, in ROUTE_TIME_STEPS steps.
  */
-export function drawRoute(ctx: CanvasRenderingContext2D, map: ParsedMap, palette: MapPalette, toScreen: ToScreen, pxPerCell: number, faint: boolean): void {
-  if (map.pathMm.length < 2) return;
+export function drawRoute(
+  ctx: CanvasRenderingContext2D, map: ParsedMap, palette: MapPalette, toScreen: ToScreen, pxPerCell: number, faint: boolean,
+  byTime = false,
+): void {
+  const count = map.pathMm.length;
+  if (count < 2) return;
   const main = new Path2D();
   const wash = new Path2D();
+  const steps = Array.from({ length: Math.min(ROUTE_TIME_STEPS, count - 1) }, () => new Path2D());
   let kind = -1;
   let started = false;
+  let prev = { x: 0, y: 0 };
+  let prevStep = -1;
   map.pathMm.forEach((p, i) => {
     // As the app's route parser does: only bit 1 is a wash trip; bits 3 and 4 stay on the main route.
     const now = ((map.pathFlags[i] ?? 0) & 0b10) !== 0 ? 2 : 0;
     if (!inside(map, p.x, p.y)) { started = false; return; }
     const s = toScreen(p.x, p.y);
     const target = now === 2 ? wash : main;
-    if (!started || now !== kind) target.moveTo(s.x, s.y); else target.lineTo(s.x, s.y);
+    const joined = started && now === kind;
+    if (joined) target.lineTo(s.x, s.y); else target.moveTo(s.x, s.y);
+    if (now === 0 && joined) {
+      // Each step's path picks up where the previous step left off, so the line has no gaps.
+      const step = routeTimeStep(i, count);
+      const path = steps[step]!;
+      if (step !== prevStep) path.moveTo(prev.x, prev.y);
+      path.lineTo(s.x, s.y);
+      prevStep = step;
+    } else {
+      prevStep = -1;
+    }
+    prev = s;
     started = true;
     kind = now;
   });
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
+  const line = (color: string) => {
+    if (!byTime) {
+      ctx.strokeStyle = color;
+      ctx.stroke(main);
+      return;
+    }
+    steps.forEach((path, step) => {
+      ctx.strokeStyle = routeTimeColor(steps.length === 1 ? 1 : step / (steps.length - 1));
+      ctx.stroke(path);
+    });
+  };
   if (faint) {
-    ctx.strokeStyle = palette.idlePath;
     ctx.lineWidth = Math.max(1, 0.45 * pxPerCell);
-    ctx.stroke(main);
+    line(palette.idlePath);
     return;
   }
   ctx.strokeStyle = palette.pathBand;
   ctx.lineWidth = 6.5 * pxPerCell;
   ctx.stroke(main);
-  ctx.strokeStyle = palette.path;
   ctx.lineWidth = Math.max(1, 0.9 * pxPerCell);
-  ctx.stroke(main);
+  line(palette.path);
   ctx.globalAlpha = 0.33;
   ctx.setLineDash([2 * pxPerCell, 3 * pxPerCell]);
   ctx.stroke(wash);
