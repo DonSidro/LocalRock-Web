@@ -10,7 +10,7 @@ import { writeJson, type JsonValue } from '../server/protocol/json.js';
 import type { V1Response } from '../server/protocol/envelope.js';
 import { rectZone, thresholdStrip, type MapZone, type VirtualWall } from '../shared/map.js';
 import { mapNameBlocker, loadedMapFlag, unsavedMapPresent, UNSAVED_MAP_FLAG, isSmartPlanSupported, isWaterSlideSupported } from '../shared/codes.js';
-import { saveMapIndex, mapIndexBlocker, eraserTooCloseToDock, newEraserZones } from '../shared/mapEdit.js';
+import { saveMapIndex, mapIndexBlocker, mapSwitchedBlocker, editBlockedReason, MAP_SWITCH_MESSAGE, eraserTooCloseToDock, newEraserZones } from '../shared/mapEdit.js';
 import { sameZones } from '../shared/verification.js';
 
 /* Expected strings copied from LocalRock's MapEditCommandsTest, CleanSequenceTest and RoomCleanModesTest (captures of the official app). */
@@ -137,6 +137,20 @@ describe('map edit payloads', () => {
     // An area the map already holds is not held to the rule; a moved one is.
     expect(newEraserZones([near, clear], [near])).toEqual([clear]);
     expect(newEraserZones([{ ...near, x0: near.x0 + 50 }], [near])).toHaveLength(1);
+  });
+
+  it('refuses edits made on a map the robot no longer has loaded', () => {
+    expect(mapSwitchedBlocker(1, 1)).toBeNull();
+    expect(mapSwitchedBlocker(null, 1)).toBeNull();
+    expect(mapSwitchedBlocker(1, null)).toBeNull();
+    expect(mapSwitchedBlocker(0, 1)).not.toBeNull();
+  });
+
+  it('holds map editing while a map switch settles', () => {
+    const map = { format: 'LEGACY' } as Parameters<typeof editBlockedReason>[0];
+    expect(editBlockedReason(map, false)).toBeNull();
+    expect(editBlockedReason(map, false, true)).toBe(MAP_SWITCH_MESSAGE);
+    expect(editBlockedReason(map, true, true)).not.toBe(MAP_SWITCH_MESSAGE);
   });
 
   it('knows the save map index and loaded map', () => {

@@ -127,6 +127,8 @@ export interface VacuumSnapshot {
   maxFloorMaps: number | null;
   currentFloorFlag: number;
   unsavedMap: boolean;
+  /** True for a while after the robot loads another map, while it may still send the previous one. */
+  mapSwitching: boolean;
   roomCleanModes: RoomCleanMode[];
   roomCleanModesLoaded: boolean;
   consumables: ConsumableStatus | null;

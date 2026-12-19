@@ -6,7 +6,7 @@ import {
   translateWall, translateZone, wallFitsMap, wallWithEnd, zoneCenter, zoneContains, zoneCorners, zoneFitsMap,
   type MapZone, type ParsedMap, type VirtualWall, type ZoneKind,
 } from '../../../shared/map';
-import { ERASER_DOCK_MESSAGE, MAX_ERASER_ZONES, advertisedUnsupportedMapEdits, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
+import { ERASER_DOCK_MESSAGE, MAX_ERASER_ZONES, advertisedUnsupportedMapEdits, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, mapSwitchedBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
 import { restrictionsMatch } from '../../../shared/verification';
 import { call } from '../api';
 import { Icon, type IconName } from '../icons';
@@ -106,6 +106,10 @@ export function MapEditorScreen({ duid }: { duid: string }) {
   const [furnitureOpen, setFurnitureOpen] = useState(false);
   const [furnitureChecking, setFurnitureChecking] = useState(true);
   const [furnitureCheck, setFurnitureCheck] = useState(0);
+  // The map the unsaved shapes were drawn on: it follows the robot until the first edit, then stays put.
+  const [editedMapIndex, setEditedMapIndex] = useState<number | null>(null);
+  const liveMapIndex = snap?.floorMapsLoaded ? saveMapIndex(snap.floorMaps, snap.unsavedMap ? undefined : snap.currentFloorFlag) : null;
+  useEffect(() => { if (!dirty) setEditedMapIndex(liveMapIndex); }, [liveMapIndex, dirty]);
 
   // Only the robot's own live answer may offer furniture editing; a failed read leaves it unknown.
   useEffect(() => {
@@ -180,11 +184,11 @@ export function MapEditorScreen({ duid }: { duid: string }) {
   }
 
   const robotBusy = snap.status.state !== undefined && ACTIVE_STATES.has(snap.status.state);
-  const blockedReason = editBlockedReason(map, robotBusy);
+  const blockedReason = editBlockedReason(map, robotBusy, snap.mapSwitching);
   const floorsLoaded = snap.floorMapsLoaded;
   const mapIndex = saveMapIndex(snap.floorMaps, snap.unsavedMap ? undefined : snap.currentFloorFlag);
   // Until the robot's map list arrives nothing is blocked for drawing; only Save waits for it.
-  const indexBlocker = !floorsLoaded ? null : snap.floorMaps.length === 0 ? 'The robot has no saved map yet. Map edits need a saved map.' : mapIndexBlocker(mapIndex);
+  const indexBlocker = !floorsLoaded ? null : snap.floorMaps.length === 0 ? 'The robot has no saved map yet. Map edits need a saved map.' : mapIndexBlocker(mapIndex) ?? mapSwitchedBlocker(dirty ? editedMapIndex : null, mapIndex);
   const saveBlocker = floorsLoaded ? restrictionSaveBlocker(map, mapIndex) : null;
   const restrictionsChanged = !restrictionsMatch(map, zones.filter((z) => z.kind === 'NO_GO'), map.noMopZones, walls);
   const vertices = restrictionVertexCount(walls.length, restrictionZones(zones).length);
@@ -618,7 +622,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
             const thresholds = zones.filter((z) => z.kind === 'THRESHOLD');
             const erasers = zones.filter((z) => z.kind === 'ERASER');
             void runEdit("Saved. The robot's map shows the changes.", async () => {
-              await call(duid, 'saveMapEdits', { noGoZones, walls, carpets, thresholds, erasers, mapIndex });
+              await call(duid, 'saveMapEdits', { noGoZones, walls, carpets, thresholds, erasers, mapIndex: editedMapIndex ?? mapIndex });
               setDirty(false);
               setSelection(null);
               return null;

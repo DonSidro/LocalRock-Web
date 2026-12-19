@@ -27,6 +27,20 @@ export function mapIndexBlocker(mapIndex: number | null): string | null {
   return mapIndex === null ? "Couldn't tell which saved map is loaded. Load a saved map, then edit it." : null;
 }
 
+/**
+ * Why edits made on one map can't be saved now that the robot has another loaded, or null. The editor
+ * keeps the map its unsaved shapes were drawn on, so a map loaded mid-edit never receives them.
+ */
+export function mapSwitchedBlocker(editedMapIndex: number | null, loadedMapIndex: number | null): string | null {
+  return editedMapIndex !== null && loadedMapIndex !== null && editedMapIndex !== loadedMapIndex
+    ? 'The robot loaded another map while you were editing. Nothing was saved. Discard these changes, then edit the map it has loaded.'
+    : null;
+}
+
+/** How long map editing waits after the robot loads another map: some robots keep sending the previous map for up to a minute. */
+export const MAP_SWITCH_WAIT_MS = 90_000;
+export const MAP_SWITCH_MESSAGE = 'The robot just loaded another map. Map editing is available again in about a minute.';
+
 export type UnsupportedKind = 'CARPET' | 'THRESHOLD' | 'ERASER';
 
 /** The most removed areas app_set_beautify_blocks is sent with. */
@@ -122,9 +136,11 @@ export function restrictionSaveBlocker(map: ParsedMap, mapIndex: number | null):
 }
 
 /** Why the map can't be edited right now, or null. */
-export function editBlockedReason(map: ParsedMap | null, busy: boolean): string | null {
+export function editBlockedReason(map: ParsedMap | null, busy: boolean, mapSwitching = false): string | null {
   if (busy) return 'The robot is busy. Dock it or let it finish before editing the map.';
   if (!map) return 'The map has not loaded yet';
+  // The map on screen can still be the previous floor's, so an edit could land on the wrong map.
+  if (mapSwitching) return MAP_SWITCH_MESSAGE;
   if (map.format !== 'LEGACY') return "Map editing is not supported for this robot's map format yet";
   return null;
 }

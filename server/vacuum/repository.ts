@@ -9,7 +9,7 @@ import {
   FurnitureEditError, furnitureBlockedReason, furnitureEditParams, furnitureEditPlan, furnitureEditsConfirmed, furnitureMapBlocker,
   furnitureSupportFromFlags, sameFurnitureBase, type FurniturePlacement, type FurnitureSnapshot, type FurnitureSupport,
 } from '../../shared/furniture.js';
-import { ERASER_DOCK_MESSAGE, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditMessage, type UnsupportedKind } from '../../shared/mapEdit.js';
+import { ERASER_DOCK_MESSAGE, MAP_SWITCH_WAIT_MS, editBlockedReason, mapSwitchedBlocker, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditMessage, type UnsupportedKind } from '../../shared/mapEdit.js';
 import { restrictionsMatch, sameZones } from '../../shared/verification.js';
 import type {
   CleanRecord, CleanSummary, CleanTimer, ConsumableStatus, DndSettings, DockSettings, FloorMap, LastKnown, ObstaclePhotoDto, PatrolThumbnailDto, RobotAlert, VoiceSnapshot,
@@ -176,6 +176,8 @@ export class VacuumRepository extends EventEmitter {
   private floorMapsLoaded = false;
   private maxFloorMaps: number | null = null;
   private currentFloorFlagLocal = 0;
+  private mapSwitchUntil = 0;
+  private mapSwitchTimer: ReturnType<typeof setTimeout> | null = null;
   private mopMode: number | null = null;
   private roomCleanModes: RoomCleanMode[] = [];
   private roomCleanModesLoaded = false;
@@ -427,6 +429,22 @@ export class VacuumRepository extends EventEmitter {
     });
   }
 
+  /** True while the map on hand may still be the previous floor's. */
+  mapSwitching(): boolean {
+    return Date.now() < this.mapSwitchUntil;
+  }
+
+  private beginMapSwitchWait(): void {
+    this.mapSwitchUntil = Date.now() + MAP_SWITCH_WAIT_MS;
+    if (this.mapSwitchTimer) clearTimeout(this.mapSwitchTimer);
+    this.mapSwitchTimer = setTimeout(() => {
+      this.mapSwitchTimer = null;
+      // Editing opens on a map read after the wait, not on whatever the idle poll last saw.
+      void this.fetchMap().catch(() => undefined).finally(() => this.changed());
+    }, MAP_SWITCH_WAIT_MS);
+    this.mapSwitchTimer.unref?.();
+  }
+
   currentFloorFlag(): number {
     const loaded = loadedMapFlag(this.status);
     return loaded !== undefined && loaded !== UNSAVED_MAP_FLAG ? loaded : this.currentFloorFlagLocal;
@@ -464,6 +482,7 @@ export class VacuumRepository extends EventEmitter {
       maxFloorMaps: this.maxFloorMaps,
       currentFloorFlag: this.currentFloorFlag(),
       unsavedMap: unsavedMapPresent(this.status),
+      mapSwitching: this.mapSwitching(),
       roomCleanModes: this.roomCleanModes,
       roomCleanModesLoaded: this.roomCleanModesLoaded,
       consumables: this.consumables,
@@ -485,6 +504,10 @@ export class VacuumRepository extends EventEmitter {
   }
 
   private applyStatus(next: VacuumStatus): void {
+    // A switch made anywhere (this page, another app, the robot itself) shows as a new loaded map.
+    const before = loadedMapFlag(this.status);
+    const after = loadedMapFlag(next);
+    if (before !== undefined && after !== undefined && before !== after && before !== UNSAVED_MAP_FLAG && after !== UNSAVED_MAP_FLAG) this.beginMapSwitchWait();
     this.status = next;
     if (this.alertsWanted) {
       for (const ev of this.detector.update(next)) this.emitAlert(ev);
@@ -704,7 +727,7 @@ export class VacuumRepository extends EventEmitter {
   }
 
   private editableMap(): ParsedMap {
-    const reason = editBlockedReason(this.parsedMap, this.isBusy());
+    const reason = editBlockedReason(this.parsedMap, this.isBusy(), this.mapSwitching());
     if (reason) throw new MapEditError(reason);
     return this.parsedMap!;
   }
@@ -1641,6 +1664,7 @@ export class VacuumRepository extends EventEmitter {
     const blocked = this.manageBlockedReason();
     if (blocked) throw new MapEditError(blocked);
     await C.loadMultiMap(this.deps.session, mapFlag);
+    if (mapFlag !== this.currentFloorFlag()) this.beginMapSwitchWait();
     this.currentFloorFlagLocal = mapFlag;
     await this.refreshStatus();
     this.rawSegmentTable = null;
@@ -1842,9 +1866,8 @@ export class VacuumRepository extends EventEmitter {
       const indexProblem = mapIndexBlocker(mapIndex);
       if (indexProblem) throw new MapEditError(indexProblem);
       const index = mapIndex!;
-      if (editedMapIndex !== null && editedMapIndex !== index) {
-        throw new MapEditError('The robot has a different map loaded than the one you edited. Nothing was saved. Reload the editor and try again.');
-      }
+      const switched = mapSwitchedBlocker(editedMapIndex, index);
+      if (switched) throw new MapEditError(switched);
       const restrictionsChanged = !restrictionsMatch(map, noGoZones, map.noMopZones, walls);
       const carpetsChanged = !sameZones(carpets, map.carpetAreas);
       const thresholdsChanged = !sameZones(thresholds, map.thresholds);
