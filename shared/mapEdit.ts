@@ -1,5 +1,5 @@
 import { newFeatureBit } from './codes.js';
-import type { ParsedMap } from './map.js';
+import type { MapPoint, MapZone, ParsedMap } from './map.js';
 
 /*
  * Rules for when map edits may be saved, ported from LocalRock's MapEditCommands.kt. Shared so the
@@ -31,6 +31,30 @@ export type UnsupportedKind = 'CARPET' | 'THRESHOLD' | 'ERASER';
 
 /** The most removed areas app_set_beautify_blocks is sent with. */
 export const MAX_ERASER_ZONES = 10;
+
+/** How near the dock a removed area may come, in mm. LocalRock's Remove tool uses the same distance; the official app's own number is not known. */
+export const ERASER_DOCK_CLEARANCE_MM = 300;
+
+/** True when a removed area covers the dock or comes within the clearance of it. An unknown dock blocks nothing. */
+export function eraserTooCloseToDock(zones: MapZone[], dock: MapPoint | null): boolean {
+  if (!dock) return false;
+  return zones.some((z) => {
+    if (z.kind !== 'ERASER') return false;
+    const xs = [z.x0, z.x1, z.x2, z.x3];
+    const ys = [z.y0, z.y1, z.y2, z.y3];
+    return dock.x >= Math.min(...xs) - ERASER_DOCK_CLEARANCE_MM && dock.x <= Math.max(...xs) + ERASER_DOCK_CLEARANCE_MM
+      && dock.y >= Math.min(...ys) - ERASER_DOCK_CLEARANCE_MM && dock.y <= Math.max(...ys) + ERASER_DOCK_CLEARANCE_MM;
+  });
+}
+
+export const ERASER_DOCK_MESSAGE = 'A removed area is too close to the dock. Move it at least 30 cm away.';
+
+/** The removed areas that are not on the robot's map yet: only those are held to the dock rule, so a map that already has one near the dock stays editable. */
+export function newEraserZones(zones: MapZone[], onMap: MapZone[]): MapZone[] {
+  const key = (z: MapZone) => [z.x0, z.y0, z.x1, z.y1, z.x2, z.y2, z.x3, z.y3].join(',');
+  const have = new Set(onMap.map(key));
+  return zones.filter((z) => z.kind === 'ERASER' && !have.has(key(z)));
+}
 
 /** new_feature_info bit for drawing carpet areas (python-roborock is_map_carpet_add_support). */
 const MAP_CARPET_ADD_BIT = 30;

@@ -10,7 +10,7 @@ import { writeJson, type JsonValue } from '../server/protocol/json.js';
 import type { V1Response } from '../server/protocol/envelope.js';
 import { rectZone, thresholdStrip, type MapZone, type VirtualWall } from '../shared/map.js';
 import { mapNameBlocker, loadedMapFlag, unsavedMapPresent, UNSAVED_MAP_FLAG, isSmartPlanSupported, isWaterSlideSupported } from '../shared/codes.js';
-import { saveMapIndex, mapIndexBlocker } from '../shared/mapEdit.js';
+import { saveMapIndex, mapIndexBlocker, eraserTooCloseToDock, newEraserZones } from '../shared/mapEdit.js';
 import { sameZones } from '../shared/verification.js';
 
 /* Expected strings copied from LocalRock's MapEditCommandsTest, CleanSequenceTest and RoomCleanModesTest (captures of the official app). */
@@ -122,6 +122,21 @@ describe('map edit payloads', () => {
     expect(j(withRetry(labStatusData(1, 0)))).toBe('{"data":[{"lab_status":1,"reserve_map":0}],"need_retry":1}');
     expect(j(withRetry(labStatusData(3, null)))).toBe('{"data":[{"lab_status":3}],"need_retry":1}');
     expect(j(labStatusData(1, null))).toBe('[{"lab_status":1}]');
+  });
+
+  it('keeps new removed areas clear of the dock', () => {
+    const dock = { x: 25000, y: 25000, angle: 0 };
+    const over = rectZone(24800, 24800, 25200, 25200, 'ERASER');
+    const near = rectZone(25250, 24000, 26000, 26000, 'ERASER');
+    const clear = rectZone(25301, 24000, 26000, 26000, 'ERASER');
+    expect(eraserTooCloseToDock([over], dock)).toBe(true);
+    expect(eraserTooCloseToDock([near], dock)).toBe(true);
+    expect(eraserTooCloseToDock([clear], dock)).toBe(false);
+    expect(eraserTooCloseToDock([near], null)).toBe(false);
+    expect(eraserTooCloseToDock([rectZone(24800, 24800, 25200, 25200, 'NO_GO')], dock)).toBe(false);
+    // An area the map already holds is not held to the rule; a moved one is.
+    expect(newEraserZones([near, clear], [near])).toEqual([clear]);
+    expect(newEraserZones([{ ...near, x0: near.x0 + 50 }], [near])).toHaveLength(1);
   });
 
   it('knows the save map index and loaded map', () => {

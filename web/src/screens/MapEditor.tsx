@@ -6,7 +6,7 @@ import {
   translateWall, translateZone, wallFitsMap, wallWithEnd, zoneCenter, zoneContains, zoneCorners, zoneFitsMap,
   type MapZone, type ParsedMap, type VirtualWall, type ZoneKind,
 } from '../../../shared/map';
-import { MAX_ERASER_ZONES, advertisedUnsupportedMapEdits, editBlockedReason, mapIndexBlocker, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
+import { ERASER_DOCK_MESSAGE, MAX_ERASER_ZONES, advertisedUnsupportedMapEdits, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
 import { restrictionsMatch } from '../../../shared/verification';
 import { call } from '../api';
 import { Icon, type IconName } from '../icons';
@@ -198,7 +198,9 @@ export function MapEditorScreen({ duid }: { duid: string }) {
       : selectedZone?.kind === 'CARPET' || selectedZone?.kind === 'THRESHOLD' || selectedZone?.kind === 'ERASER'
         ? indexBlocker === null && !unsupported.includes(selectedZone.kind)
         : false);
-  const canSave = blockedReason === null && floorsLoaded && indexBlocker === null && (saveBlocker === null || !restrictionsChanged);
+  // Only areas drawn or moved here are held to the dock rule; the server refuses the same ones.
+  const dockBlocker = eraserTooCloseToDock(newEraserZones(zones, map.eraserZones), map.chargerMm) ? ERASER_DOCK_MESSAGE : null;
+  const canSave = blockedReason === null && floorsLoaded && indexBlocker === null && dockBlocker === null && (saveBlocker === null || !restrictionsChanged);
 
   const runEdit = async (success: string, block: () => Promise<string | null>) => {
     setWorking(true);
@@ -388,7 +390,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
     setSelection(same ? null : hit);
   };
 
-  const warning = blockedReason ?? (mode === 'ZONES' ? indexBlocker ?? saveBlocker : null);
+  const warning = blockedReason ?? (mode === 'ZONES' ? indexBlocker ?? saveBlocker ?? dockBlocker : null);
   const roomName = (id: number) => map.rooms.find((r) => r.id === id)?.name ?? `Room ${id}`;
   const deleteSelection = () => {
     if (!selection || !canModifySelection) return;
