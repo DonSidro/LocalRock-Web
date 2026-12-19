@@ -128,6 +128,11 @@ describe('map edit payloads', () => {
     expect(saveMapIndex([{ mapFlag: 0 }])).toBe(0);
     expect(saveMapIndex([])).toBeNull();
     expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }])).toBeNull();
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }], 1)).toBe(1);
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }], 0)).toBe(0);
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }], 63)).toBeNull();
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 2 }], 1)).toBeNull();
+    expect(saveMapIndex([{ mapFlag: 1 }], 63)).toBe(1);
     expect(mapIndexBlocker(0)).toBeNull();
     expect(mapIndexBlocker(1)).toBeNull();
     expect(mapIndexBlocker(null)).not.toBeNull();

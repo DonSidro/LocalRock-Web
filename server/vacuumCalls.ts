@@ -173,6 +173,7 @@ export const CALLS: Record<string, Call> = {
     zoneList(a['carpets'], 'CARPET', 64),
     zoneList(a['thresholds'], 'THRESHOLD', 64),
     zoneList(a['erasers'], 'ERASER', MAX_ERASER_ZONES),
+    a['mapIndex'] === null || a['mapIndex'] === undefined ? null : int(a['mapIndex'], 'map', 0, 62),
   )),
   splitRoom: action((repo, a) => repo.splitRoom(int(a['segment'], 'room', 0, 255), point(a['a'], 'line'), point(a['b'], 'line'))),
   mergeRooms: action((repo, a) => repo.mergeRooms(int(a['a'], 'room', 0, 255), int(a['b'], 'room', 0, 255))),

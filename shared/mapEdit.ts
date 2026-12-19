@@ -6,18 +6,25 @@ import type { ParsedMap } from './map.js';
  * editor in the browser and the server refuse exactly the same things.
  */
 
-/** The map index save_map needs: known only when the robot holds exactly one map (the captured case). */
-export function saveMapIndex(floorMaps: { mapFlag: number }[]): number | null {
-  return floorMaps.length === 1 ? floorMaps[0]!.mapFlag : null;
+/**
+ * The map index map edits need. A robot with exactly one map edits that map (the first captured case).
+ * A robot with several edits the one it has loaded, as long as that is one of its saved maps: the
+ * editor draws the loaded map, and the robot applies room and zone edits to it. `loadedFlag` is
+ * map_status >> 2, undefined while unknown; a new map that is not saved yet names no saved map.
+ * Confirmed on a Qrevo S Pro (a326, firmware 02.49.24) holding two maps.
+ */
+export function saveMapIndex(floorMaps: { mapFlag: number }[], loadedFlag?: number): number | null {
+  if (floorMaps.length === 1) return floorMaps[0]!.mapFlag;
+  return loadedFlag !== undefined && floorMaps.some((m) => m.mapFlag === loadedFlag) ? loadedFlag : null;
 }
 
 /**
- * Map edits name the map they change by its mapFlag (save_map's [100, n], and "map_index": n on carpets
- * and thresholds). The map being edited is only certain when the robot holds exactly one map. That map
- * need not be map 0: a robot that once had a second floor can keep its only map as map 1.
+ * Map edits name the map they change by its mapFlag (save_map's [100, n], and "map_index": n on carpets,
+ * thresholds and removed areas). That map need not be map 0: a robot that once had a second floor can
+ * keep its only map as map 1.
  */
 export function mapIndexBlocker(mapIndex: number | null): string | null {
-  return mapIndex === null ? 'Saving map edits is only supported on robots with a single saved map for now.' : null;
+  return mapIndex === null ? "Couldn't tell which saved map is loaded. Load a saved map, then edit it." : null;
 }
 
 export type UnsupportedKind = 'CARPET' | 'THRESHOLD' | 'ERASER';

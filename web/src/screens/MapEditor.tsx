@@ -182,7 +182,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
   const robotBusy = snap.status.state !== undefined && ACTIVE_STATES.has(snap.status.state);
   const blockedReason = editBlockedReason(map, robotBusy);
   const floorsLoaded = snap.floorMapsLoaded;
-  const mapIndex = saveMapIndex(snap.floorMaps);
+  const mapIndex = saveMapIndex(snap.floorMaps, snap.unsavedMap ? undefined : snap.currentFloorFlag);
   // Until the robot's map list arrives nothing is blocked for drawing; only Save waits for it.
   const indexBlocker = !floorsLoaded ? null : snap.floorMaps.length === 0 ? 'The robot has no saved map yet. Map edits need a saved map.' : mapIndexBlocker(mapIndex);
   const saveBlocker = floorsLoaded ? restrictionSaveBlocker(map, mapIndex) : null;
@@ -514,7 +514,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
               {unsupportedMapEditNote(unsupported) && <p className="muted small">{unsupportedMapEditNote(unsupported)}</p>}
               {snap.furnitureSupport === 'SUPPORTED' && (
                 <>
-                  <p className="muted small">Furniture editing needs a single saved map and is kept on the first map.</p>
+                  <p className="muted small">Furniture can be edited on the first saved map only.</p>
                   <div className="tool-grid">
                     <button type="button" className="tool-btn" disabled={!editable || dirty || furnitureChecking} onClick={() => setFurnitureOpen(true)} aria-label="Edit furniture">
                       <span className="disc" style={{ '--tint': 'var(--primary)' } as CSSProperties}><Icon name="chair" /></span>
@@ -616,7 +616,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
             const thresholds = zones.filter((z) => z.kind === 'THRESHOLD');
             const erasers = zones.filter((z) => z.kind === 'ERASER');
             void runEdit("Saved. The robot's map shows the changes.", async () => {
-              await call(duid, 'saveMapEdits', { noGoZones, walls, carpets, thresholds, erasers });
+              await call(duid, 'saveMapEdits', { noGoZones, walls, carpets, thresholds, erasers, mapIndex });
               setDirty(false);
               setSelection(null);
               return null;

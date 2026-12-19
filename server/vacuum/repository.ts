@@ -1492,8 +1492,9 @@ export class VacuumRepository extends EventEmitter {
     if (mapStatus === null || mapStatus >> 2 !== 0) throw new MapEditError('Load the saved map before editing furniture.');
     const list = firstObject(C.requireOk(await C.getMultiMapsList(this.deps.session), 'get_multi_maps_list').result);
     const maps = list?.['map_info'];
-    const only = Array.isArray(maps) && maps.length === 1 && isObject(maps[0]) ? maps[0] as Record<string, unknown> : null;
-    const mapIndex = only ? intField(only, 'mapFlag') : null;
+    // The loaded map was just read as map 0; it only has to be one of the robot's saved maps.
+    const flags = Array.isArray(maps) ? maps.filter(isObject).map((m) => intField(m, 'mapFlag')).filter((f): f is number => f !== null) : [];
+    const mapIndex = saveMapIndex(flags.map((mapFlag) => ({ mapFlag })), mapStatus >> 2);
     const indexProblem = mapIndexBlocker(mapIndex);
     if (indexProblem) throw new MapEditError(indexProblem);
     await this.fetchMap();
@@ -1823,15 +1824,27 @@ export class VacuumRepository extends EventEmitter {
    * full-set command sent only when it changed; the edit counts once a fresh map shows every category.
    * Removed areas go out as app_set_beautify_blocks, not inside save_map.
    */
-  saveMapEdits(noGoZones: MapZone[], walls: VirtualWall[], carpets: MapZone[], thresholds: MapZone[], erasers: MapZone[]): Promise<void> {
+  saveMapEdits(
+    noGoZones: MapZone[], walls: VirtualWall[], carpets: MapZone[], thresholds: MapZone[], erasers: MapZone[], editedMapIndex: number | null = null,
+  ): Promise<void> {
     return this.editMutex.run(async () => {
       const map = this.editableMap();
       try { await this.fetchFloorMaps(); } catch { /* checked below */ }
       if (!this.floorMapsLoaded) throw new MapEditError("Couldn't read the robot's saved maps, so nothing was saved. Try again.");
-      const mapIndex = saveMapIndex(this.floorMaps);
+      // With several maps the index is the loaded map's, so it is read fresh: a stale one would name another floor.
+      if (this.floorMaps.length > 1) {
+        let fresh: VacuumStatus | null = null;
+        try { fresh = await this.getStatus(); } catch { /* checked below */ }
+        if (!fresh) throw new MapEditError("Couldn't read which map the robot has loaded, so nothing was saved. Try again.");
+        this.applyStatus(mergeStatus(this.status, fresh));
+      }
+      const mapIndex = saveMapIndex(this.floorMaps, loadedMapFlag(this.status));
       const indexProblem = mapIndexBlocker(mapIndex);
       if (indexProblem) throw new MapEditError(indexProblem);
       const index = mapIndex!;
+      if (editedMapIndex !== null && editedMapIndex !== index) {
+        throw new MapEditError('The robot has a different map loaded than the one you edited. Nothing was saved. Reload the editor and try again.');
+      }
       const restrictionsChanged = !restrictionsMatch(map, noGoZones, map.noMopZones, walls);
       const carpetsChanged = !sameZones(carpets, map.carpetAreas);
       const thresholdsChanged = !sameZones(thresholds, map.thresholds);
