@@ -113,12 +113,16 @@ describe('map edits the robot cannot store', () => {
   it('grey out carpets and thresholds from the robot\'s own flags', async () => {
     const { advertisedUnsupportedMapEdits, unsupportedMapEditMessage, unsupportedMapEditNote } = await import('../shared/mapEdit.js');
     // An S7 on 02.16.12: new_feature_info 636084721975295 has bit 30 clear; the str's last 8 chars have neither sill mask.
-    expect(advertisedUnsupportedMapEdits('636084721975295', '0000000000000000000000400000003000C0001F', false, false)).toEqual(['CARPET', 'THRESHOLD']);
-    expect(advertisedUnsupportedMapEdits(String(2 ** 30), '00000420', false, false)).toEqual([]);
-    expect(advertisedUnsupportedMapEdits('636084721975295', '0000001F', true, true)).toEqual([]);
-    expect(advertisedUnsupportedMapEdits(null, null, false, false)).toEqual([]);
+    expect(advertisedUnsupportedMapEdits('636084721975295', '0000000000000000000000400000003000C0001F', false, false, false)).toEqual(['CARPET', 'THRESHOLD', 'ERASER']);
+    expect(advertisedUnsupportedMapEdits(String(2 ** 30), '00000420', false, false, false)).toEqual([]);
+    expect(advertisedUnsupportedMapEdits('636084721975295', '0000001F', true, true, false)).toEqual([]);
+    expect(advertisedUnsupportedMapEdits(null, null, false, false, false)).toEqual([]);
+    // Bit 71 is the 8s place of the 18th hex digit from the end. A short flag does not name it, so it blocks nothing.
+    expect(advertisedUnsupportedMapEdits(String(2 ** 30), '800000000000000400', false, false, false)).toEqual([]);
+    expect(advertisedUnsupportedMapEdits(String(2 ** 30), '000000000000000000', false, false, true)).toEqual(['THRESHOLD']);
     expect(unsupportedMapEditMessage(['CARPET'], true)).toBe("This robot doesn't support carpet areas, so they were not saved. Your other changes were saved.");
     expect(unsupportedMapEditNote(['CARPET', 'THRESHOLD'])).toBe("This robot doesn't support carpet areas or thresholds.");
+    expect(unsupportedMapEditNote(['ERASER'])).toBe("This robot doesn't support removed areas.");
     expect(unsupportedMapEditNote([])).toBeNull();
   });
 });

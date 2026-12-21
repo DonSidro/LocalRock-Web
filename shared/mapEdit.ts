@@ -1,4 +1,5 @@
-import type { ParsedMap } from './map.js';
+import { newFeatureBit } from './codes.js';
+import type { MapPoint, MapZone, ParsedMap } from './map.js';
 
 /*
  * Rules for when map edits may be saved, ported from LocalRock's MapEditCommands.kt. Shared so the
@@ -19,10 +20,52 @@ export function mapIndexBlocker(mapIndex: number | null): string | null {
   return mapIndex === null ? 'Saving map edits is only supported on robots with a single saved map for now.' : null;
 }
 
-export type UnsupportedKind = 'CARPET' | 'THRESHOLD';
+export type UnsupportedKind = 'CARPET' | 'THRESHOLD' | 'ERASER';
+
+/** The most removed areas app_set_beautify_blocks is sent with, until the robot shows it keeps fewer. */
+export const MAX_ERASER_ZONES = 10;
+
+/**
+ * How many removed areas the robot kept, when it kept fewer than were sent, or null. A Qrevo S Pro
+ * (a326, firmware 02.49.24) answers ok to three areas and stores the first two; that count is its limit.
+ */
+export function keptEraserLimit(sent: MapZone[], onMap: MapZone[], same: (a: MapZone[], b: MapZone[]) => boolean): number | null {
+  const n = onMap.length;
+  return n > 0 && n < sent.length && same(sent.slice(0, n), onMap) ? n : null;
+}
+
+export function eraserLimitMessage(limit: number): string {
+  return `This robot keeps at most ${limit} removed area${limit === 1 ? '' : 's'}. Delete the extra ones, or make one area cover more.`;
+}
+
+/** How near the dock a removed area may come, in mm. LocalRock's Remove tool uses the same distance; the official app's own number is not known. */
+export const ERASER_DOCK_CLEARANCE_MM = 300;
+
+/** True when a removed area covers the dock or comes within the clearance of it. An unknown dock blocks nothing. */
+export function eraserTooCloseToDock(zones: MapZone[], dock: MapPoint | null): boolean {
+  if (!dock) return false;
+  return zones.some((z) => {
+    if (z.kind !== 'ERASER') return false;
+    const xs = [z.x0, z.x1, z.x2, z.x3];
+    const ys = [z.y0, z.y1, z.y2, z.y3];
+    return dock.x >= Math.min(...xs) - ERASER_DOCK_CLEARANCE_MM && dock.x <= Math.max(...xs) + ERASER_DOCK_CLEARANCE_MM
+      && dock.y >= Math.min(...ys) - ERASER_DOCK_CLEARANCE_MM && dock.y <= Math.max(...ys) + ERASER_DOCK_CLEARANCE_MM;
+  });
+}
+
+export const ERASER_DOCK_MESSAGE = 'A removed area is too close to the dock. Move it at least 30 cm away.';
+
+/** The removed areas that are not on the robot's map yet: only those are held to the dock rule, so a map that already has one near the dock stays editable. */
+export function newEraserZones(zones: MapZone[], onMap: MapZone[]): MapZone[] {
+  const key = (z: MapZone) => [z.x0, z.y0, z.x1, z.y1, z.x2, z.y2, z.x3, z.y3].join(',');
+  const have = new Set(onMap.map(key));
+  return zones.filter((z) => z.kind === 'ERASER' && !have.has(key(z)));
+}
 
 /** new_feature_info bit for drawing carpet areas (python-roborock is_map_carpet_add_support). */
 const MAP_CARPET_ADD_BIT = 30;
+/** new_feature_info_str bit for the map eraser (python-roborock NewFeatureStrBit). */
+const MAP_ERASER_BIT = 71;
 /** Masks over the last 8 characters of new_feature_info_str for thresholds (is_support_custom_door_sill / smart_door_sill). */
 const CUSTOM_DOOR_SILL_MASK = 32;
 const SMART_DOOR_SILL_MASK = 1024;
@@ -33,18 +76,26 @@ const SMART_DOOR_SILL_MASK = 1024;
  * commands with unknown_method. An unknown flag blocks nothing, and neither does a kind the map already
  * holds: the robot plainly stores those.
  */
+/** True when the hex flags are long enough to hold bit 71 and that bit is off. A missing or short flag blocks nothing. */
+function eraserBitOff(newFeatureInfoStr: string | null): boolean {
+  if (!newFeatureInfoStr || !/^[0-9a-fA-F]+$/.test(newFeatureInfoStr)) return false;
+  if (newFeatureInfoStr.length < 1 + Math.floor(MAP_ERASER_BIT / 4)) return false;
+  return !newFeatureBit(newFeatureInfoStr, MAP_ERASER_BIT);
+}
+
 export function advertisedUnsupportedMapEdits(
-  newFeatureInfo: string | null, newFeatureInfoStr: string | null, mapHasCarpets: boolean, mapHasThresholds: boolean,
+  newFeatureInfo: string | null, newFeatureInfoStr: string | null, mapHasCarpets: boolean, mapHasThresholds: boolean, mapHasErasers: boolean,
 ): UnsupportedKind[] {
   const out: UnsupportedKind[] = [];
   if (newFeatureInfo !== null && /^\d+$/.test(newFeatureInfo) && ((BigInt(newFeatureInfo) >> BigInt(MAP_CARPET_ADD_BIT)) & 1n) === 0n && !mapHasCarpets) out.push('CARPET');
   const low = newFeatureInfoStr && newFeatureInfoStr.length >= 8 ? parseInt(newFeatureInfoStr.slice(-8), 16) : NaN;
   if (!Number.isNaN(low) && (low & (CUSTOM_DOOR_SILL_MASK | SMART_DOOR_SILL_MASK)) === 0 && !mapHasThresholds) out.push('THRESHOLD');
+  if (eraserBitOff(newFeatureInfoStr) && !mapHasErasers) out.push('ERASER');
   return out;
 }
 
 function unsupportedKindsText(kinds: UnsupportedKind[]): string {
-  return [kinds.includes('CARPET') ? 'carpet areas' : null, kinds.includes('THRESHOLD') ? 'thresholds' : null].filter(Boolean).join(' or ');
+  return [kinds.includes('CARPET') ? 'carpet areas' : null, kinds.includes('THRESHOLD') ? 'thresholds' : null, kinds.includes('ERASER') ? 'removed areas' : null].filter(Boolean).join(' or ');
 }
 
 /** What to tell the user after a save in which the robot refused `refused`. */

@@ -127,6 +127,8 @@ export interface VacuumSnapshot {
   maxFloorMaps: number | null;
   currentFloorFlag: number;
   unsavedMap: boolean;
+  /** The most removed areas the robot is known to keep: the default until a save shows a lower number. */
+  maxEraserZones: number;
   roomCleanModes: RoomCleanMode[];
   roomCleanModesLoaded: boolean;
   consumables: ConsumableStatus | null;

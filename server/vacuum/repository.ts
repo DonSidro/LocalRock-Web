@@ -9,7 +9,7 @@ import {
   FurnitureEditError, furnitureBlockedReason, furnitureEditParams, furnitureEditPlan, furnitureEditsConfirmed, furnitureMapBlocker,
   furnitureSupportFromFlags, sameFurnitureBase, type FurniturePlacement, type FurnitureSnapshot, type FurnitureSupport,
 } from '../../shared/furniture.js';
-import { editBlockedReason, mapIndexBlocker, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditMessage, type UnsupportedKind } from '../../shared/mapEdit.js';
+import { ERASER_DOCK_MESSAGE, MAX_ERASER_ZONES, eraserLimitMessage, keptEraserLimit, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditMessage, type UnsupportedKind } from '../../shared/mapEdit.js';
 import { restrictionsMatch, sameZones } from '../../shared/verification.js';
 import type {
   CleanRecord, CleanSummary, CleanTimer, ConsumableStatus, DndSettings, DockSettings, FloorMap, LastKnown, ObstaclePhotoDto, PatrolThumbnailDto, RobotAlert, VoiceSnapshot,
@@ -176,6 +176,8 @@ export class VacuumRepository extends EventEmitter {
   private floorMapsLoaded = false;
   private maxFloorMaps: number | null = null;
   private currentFloorFlagLocal = 0;
+  /** Learned from a save the robot cut short; forgotten on restart and learned again the same way. */
+  private eraserLimit: number | null = null;
   private mopMode: number | null = null;
   private roomCleanModes: RoomCleanMode[] = [];
   private roomCleanModesLoaded = false;
@@ -464,6 +466,7 @@ export class VacuumRepository extends EventEmitter {
       maxFloorMaps: this.maxFloorMaps,
       currentFloorFlag: this.currentFloorFlag(),
       unsavedMap: unsavedMapPresent(this.status),
+      maxEraserZones: this.eraserLimit ?? MAX_ERASER_ZONES,
       roomCleanModes: this.roomCleanModes,
       roomCleanModesLoaded: this.roomCleanModesLoaded,
       consumables: this.consumables,
@@ -1819,10 +1822,11 @@ export class VacuumRepository extends EventEmitter {
   // ---- Map editing --------------------------------------------------------------------------
 
   /**
-   * Write the edited no-go zones, walls, carpets and thresholds. Each category is a full-set
-   * command sent only when it changed; the edit counts once a fresh map shows every category.
+   * Write the edited no-go zones, walls, carpets, thresholds and removed areas. Each category is a
+   * full-set command sent only when it changed; the edit counts once a fresh map shows every category.
+   * Removed areas go out as app_set_beautify_blocks, not inside save_map.
    */
-  saveMapEdits(noGoZones: MapZone[], walls: VirtualWall[], carpets: MapZone[], thresholds: MapZone[]): Promise<void> {
+  saveMapEdits(noGoZones: MapZone[], walls: VirtualWall[], carpets: MapZone[], thresholds: MapZone[], erasers: MapZone[]): Promise<void> {
     return this.editMutex.run(async () => {
       const map = this.editableMap();
       try { await this.fetchFloorMaps(); } catch { /* checked below */ }
@@ -1834,18 +1838,22 @@ export class VacuumRepository extends EventEmitter {
       const restrictionsChanged = !restrictionsMatch(map, noGoZones, map.noMopZones, walls);
       const carpetsChanged = !sameZones(carpets, map.carpetAreas);
       const thresholdsChanged = !sameZones(thresholds, map.thresholds);
-      if (!restrictionsChanged && !carpetsChanged && !thresholdsChanged) return;
+      const erasersChanged = !sameZones(erasers, map.eraserZones);
+      if (!restrictionsChanged && !carpetsChanged && !thresholdsChanged && !erasersChanged) return;
+      if (erasersChanged && this.eraserLimit !== null && erasers.length > this.eraserLimit) throw new MapEditError(eraserLimitMessage(this.eraserLimit));
+      if (erasersChanged && eraserTooCloseToDock(newEraserZones(erasers, map.eraserZones), map.chargerMm)) throw new MapEditError(ERASER_DOCK_MESSAGE);
       if (restrictionsChanged) {
         const blocker = restrictionSaveBlocker(map, mapIndex);
         if (blocker) throw new MapEditError(blocker);
       }
-      // A robot that doesn't know the carpet or threshold command leaves that category out; the rest is still sent.
+      // A robot that doesn't know an optional command leaves that category out; the rest is still sent.
       const refused: UnsupportedKind[] = [];
       await C.inEditSession(this.deps.session, async () => {
         if (restrictionsChanged) await C.saveMap(this.deps.session, noGoZones, walls, index);
         const optional: Array<[UnsupportedKind, boolean, () => Promise<unknown>]> = [
           ['CARPET', carpetsChanged, () => C.setCarpetAreas(this.deps.session, carpets, index, map.carpetFlagsPresent)],
           ['THRESHOLD', thresholdsChanged, () => C.setThresholds(this.deps.session, thresholds, index)],
+          ['ERASER', erasersChanged, () => C.setBeautifyBlocks(this.deps.session, erasers, index)],
         ];
         for (const [kind, changed, send] of optional) {
           if (!changed) continue;
@@ -1854,17 +1862,28 @@ export class VacuumRepository extends EventEmitter {
       });
       const wantCarpets = refused.includes('CARPET') ? map.carpetAreas : carpets;
       const wantThresholds = refused.includes('THRESHOLD') ? map.thresholds : thresholds;
+      const wantErasers = refused.includes('ERASER') ? map.eraserZones : erasers;
       const roundCount = wantCarpets.filter(isRoundCarpet).length;
       const confirmed = await this.awaitMap((m) =>
         restrictionsMatch(m, noGoZones, map.noMopZones, walls) &&
         sameZones(wantCarpets, m.carpetAreas) &&
         m.carpetAreas.filter(isRoundCarpet).length === roundCount &&
-        sameZones(wantThresholds, m.thresholds));
+        sameZones(wantThresholds, m.thresholds) &&
+        sameZones(wantErasers, m.eraserZones));
       if (refused.length > 0) {
-        const savedOther = restrictionsChanged || (carpetsChanged && !refused.includes('CARPET')) || (thresholdsChanged && !refused.includes('THRESHOLD'));
+        const savedOther = restrictionsChanged || (carpetsChanged && !refused.includes('CARPET')) || (thresholdsChanged && !refused.includes('THRESHOLD')) || (erasersChanged && !refused.includes('ERASER'));
         throw new MapEditError(unsupportedMapEditMessage(refused, savedOther));
       }
-      if (!confirmed) throw new MapEditError(NOT_CONFIRMED);
+      if (!confirmed) {
+        // The robot answers ok to more removed areas than it keeps and stores the first ones only.
+        const kept = erasersChanged && !refused.includes('ERASER') && this.parsedMap ? keptEraserLimit(erasers, this.parsedMap.eraserZones, sameZones) : null;
+        if (kept !== null) {
+          this.eraserLimit = kept;
+          this.changed();
+          throw new MapEditError(`${eraserLimitMessage(kept)} The first ${kept} ${kept === 1 ? 'was' : 'were'} saved.`);
+        }
+        throw new MapEditError(NOT_CONFIRMED);
+      }
     });
   }
 

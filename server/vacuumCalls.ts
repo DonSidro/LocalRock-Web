@@ -1,5 +1,6 @@
 import { FanPower, MopRoute, WaterBoxMode } from '../shared/codes.js';
 import { FloorMaterial, MAX_MAP_COORD_MM } from '../shared/map.js';
+import { MAX_ERASER_ZONES } from '../shared/mapEdit.js';
 import { toMapDto, type App } from './app.js';
 import { CAMERA_CONTROL_METHODS, cameraAllowsRobotControls, cameraControlTimeoutMs, cameraModelSupport, cameraShowsEntry } from '../shared/camera.js';
 import { CAMERA_METHODS } from './vacuum/commands.js';
@@ -171,6 +172,7 @@ export const CALLS: Record<string, Call> = {
     wallList(a['walls'], 34),
     zoneList(a['carpets'], 'CARPET', 64),
     zoneList(a['thresholds'], 'THRESHOLD', 64),
+    zoneList(a['erasers'], 'ERASER', MAX_ERASER_ZONES),
   )),
   splitRoom: action((repo, a) => repo.splitRoom(int(a['segment'], 'room', 0, 255), point(a['a'], 'line'), point(a['b'], 'line'))),
   mergeRooms: action((repo, a) => repo.mergeRooms(int(a['a'], 'room', 0, 255), int(a['b'], 'room', 0, 255))),
