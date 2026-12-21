@@ -22,8 +22,21 @@ export function mapIndexBlocker(mapIndex: number | null): string | null {
 
 export type UnsupportedKind = 'CARPET' | 'THRESHOLD' | 'ERASER';
 
-/** The most removed areas app_set_beautify_blocks is sent with. */
+/** The most removed areas app_set_beautify_blocks is sent with, until the robot shows it keeps fewer. */
 export const MAX_ERASER_ZONES = 10;
+
+/**
+ * How many removed areas the robot kept, when it kept fewer than were sent, or null. A Qrevo S Pro
+ * (a326, firmware 02.49.24) answers ok to three areas and stores the first two; that count is its limit.
+ */
+export function keptEraserLimit(sent: MapZone[], onMap: MapZone[], same: (a: MapZone[], b: MapZone[]) => boolean): number | null {
+  const n = onMap.length;
+  return n > 0 && n < sent.length && same(sent.slice(0, n), onMap) ? n : null;
+}
+
+export function eraserLimitMessage(limit: number): string {
+  return `This robot keeps at most ${limit} removed area${limit === 1 ? '' : 's'}. Delete the extra ones, or make one area cover more.`;
+}
 
 /** How near the dock a removed area may come, in mm. LocalRock's Remove tool uses the same distance; the official app's own number is not known. */
 export const ERASER_DOCK_CLEARANCE_MM = 300;

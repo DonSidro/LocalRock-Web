@@ -9,7 +9,7 @@ import {
   FurnitureEditError, furnitureBlockedReason, furnitureEditParams, furnitureEditPlan, furnitureEditsConfirmed, furnitureMapBlocker,
   furnitureSupportFromFlags, sameFurnitureBase, type FurniturePlacement, type FurnitureSnapshot, type FurnitureSupport,
 } from '../../shared/furniture.js';
-import { ERASER_DOCK_MESSAGE, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditMessage, type UnsupportedKind } from '../../shared/mapEdit.js';
+import { ERASER_DOCK_MESSAGE, MAX_ERASER_ZONES, eraserLimitMessage, keptEraserLimit, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditMessage, type UnsupportedKind } from '../../shared/mapEdit.js';
 import { restrictionsMatch, sameZones } from '../../shared/verification.js';
 import type {
   CleanRecord, CleanSummary, CleanTimer, ConsumableStatus, DndSettings, DockSettings, FloorMap, LastKnown, ObstaclePhotoDto, PatrolThumbnailDto, RobotAlert, VoiceSnapshot,
@@ -176,6 +176,8 @@ export class VacuumRepository extends EventEmitter {
   private floorMapsLoaded = false;
   private maxFloorMaps: number | null = null;
   private currentFloorFlagLocal = 0;
+  /** Learned from a save the robot cut short; forgotten on restart and learned again the same way. */
+  private eraserLimit: number | null = null;
   private mopMode: number | null = null;
   private roomCleanModes: RoomCleanMode[] = [];
   private roomCleanModesLoaded = false;
@@ -464,6 +466,7 @@ export class VacuumRepository extends EventEmitter {
       maxFloorMaps: this.maxFloorMaps,
       currentFloorFlag: this.currentFloorFlag(),
       unsavedMap: unsavedMapPresent(this.status),
+      maxEraserZones: this.eraserLimit ?? MAX_ERASER_ZONES,
       roomCleanModes: this.roomCleanModes,
       roomCleanModesLoaded: this.roomCleanModesLoaded,
       consumables: this.consumables,
@@ -1837,6 +1840,7 @@ export class VacuumRepository extends EventEmitter {
       const thresholdsChanged = !sameZones(thresholds, map.thresholds);
       const erasersChanged = !sameZones(erasers, map.eraserZones);
       if (!restrictionsChanged && !carpetsChanged && !thresholdsChanged && !erasersChanged) return;
+      if (erasersChanged && this.eraserLimit !== null && erasers.length > this.eraserLimit) throw new MapEditError(eraserLimitMessage(this.eraserLimit));
       if (erasersChanged && eraserTooCloseToDock(newEraserZones(erasers, map.eraserZones), map.chargerMm)) throw new MapEditError(ERASER_DOCK_MESSAGE);
       if (restrictionsChanged) {
         const blocker = restrictionSaveBlocker(map, mapIndex);
@@ -1870,7 +1874,16 @@ export class VacuumRepository extends EventEmitter {
         const savedOther = restrictionsChanged || (carpetsChanged && !refused.includes('CARPET')) || (thresholdsChanged && !refused.includes('THRESHOLD')) || (erasersChanged && !refused.includes('ERASER'));
         throw new MapEditError(unsupportedMapEditMessage(refused, savedOther));
       }
-      if (!confirmed) throw new MapEditError(NOT_CONFIRMED);
+      if (!confirmed) {
+        // The robot answers ok to more removed areas than it keeps and stores the first ones only.
+        const kept = erasersChanged && !refused.includes('ERASER') && this.parsedMap ? keptEraserLimit(erasers, this.parsedMap.eraserZones, sameZones) : null;
+        if (kept !== null) {
+          this.eraserLimit = kept;
+          this.changed();
+          throw new MapEditError(`${eraserLimitMessage(kept)} The first ${kept} ${kept === 1 ? 'was' : 'were'} saved.`);
+        }
+        throw new MapEditError(NOT_CONFIRMED);
+      }
     });
   }
 
