@@ -6,7 +6,7 @@ import {
   translateWall, translateZone, wallFitsMap, wallWithEnd, zoneCenter, zoneContains, zoneCorners, zoneFitsMap,
   type MapZone, type ParsedMap, type VirtualWall, type ZoneKind,
 } from '../../../shared/map';
-import { ERASER_DOCK_MESSAGE, MAX_ERASER_ZONES, advertisedUnsupportedMapEdits, editBlockedReason, eraserTooCloseToDock, mapIndexBlocker, mapSwitchedBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
+import { ERASER_DOCK_MESSAGE, advertisedUnsupportedMapEdits, editBlockedReason, eraserLimitMessage, eraserTooCloseToDock, mapIndexBlocker, mapSwitchedBlocker, newEraserZones, restrictionSaveBlocker, saveMapIndex, unsupportedMapEditNote } from '../../../shared/mapEdit';
 import { restrictionsMatch } from '../../../shared/verification';
 import { call } from '../api';
 import { Icon, type IconName } from '../icons';
@@ -204,7 +204,8 @@ export function MapEditorScreen({ duid }: { duid: string }) {
         : false);
   // Only areas drawn or moved here are held to the dock rule; the server refuses the same ones.
   const dockBlocker = eraserTooCloseToDock(newEraserZones(zones, map.eraserZones), map.chargerMm) ? ERASER_DOCK_MESSAGE : null;
-  const canSave = blockedReason === null && floorsLoaded && indexBlocker === null && dockBlocker === null && (saveBlocker === null || !restrictionsChanged);
+  const eraserCountBlocker = zones.filter((z) => z.kind === 'ERASER').length > snap.maxEraserZones ? eraserLimitMessage(snap.maxEraserZones) : null;
+  const canSave = blockedReason === null && floorsLoaded && indexBlocker === null && dockBlocker === null && eraserCountBlocker === null && (saveBlocker === null || !restrictionsChanged);
 
   const runEdit = async (success: string, block: () => Promise<string | null>) => {
     setWorking(true);
@@ -232,8 +233,8 @@ export function MapEditorScreen({ duid }: { duid: string }) {
       setNotice({ text: `The robot stores at most ${MAX_RESTRICTION_VERTICES} zone and wall points. Remove one first.`, error: true });
       return;
     }
-    if (t === 'ERASER' && zones.filter((z) => z.kind === 'ERASER').length >= MAX_ERASER_ZONES) {
-      setNotice({ text: `The robot stores at most ${MAX_ERASER_ZONES} removed areas. Delete one first.`, error: true });
+    if (t === 'ERASER' && zones.filter((z) => z.kind === 'ERASER').length >= snap.maxEraserZones) {
+      setNotice({ text: eraserLimitMessage(snap.maxEraserZones), error: true });
       return;
     }
     if (t === 'WALL') {
@@ -394,7 +395,7 @@ export function MapEditorScreen({ duid }: { duid: string }) {
     setSelection(same ? null : hit);
   };
 
-  const warning = blockedReason ?? (mode === 'ZONES' ? indexBlocker ?? saveBlocker ?? dockBlocker : null);
+  const warning = blockedReason ?? (mode === 'ZONES' ? indexBlocker ?? saveBlocker ?? dockBlocker ?? eraserCountBlocker : null);
   const roomName = (id: number) => map.rooms.find((r) => r.id === id)?.name ?? `Room ${id}`;
   const deleteSelection = () => {
     if (!selection || !canModifySelection) return;

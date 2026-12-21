@@ -129,6 +129,8 @@ export interface VacuumSnapshot {
   unsavedMap: boolean;
   /** True for a while after the robot loads another map, while it may still send the previous one. */
   mapSwitching: boolean;
+  /** The most removed areas the robot is known to keep: the default until a save shows a lower number. */
+  maxEraserZones: number;
   roomCleanModes: RoomCleanMode[];
   roomCleanModesLoaded: boolean;
   consumables: ConsumableStatus | null;

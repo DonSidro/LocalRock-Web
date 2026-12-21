@@ -10,7 +10,7 @@ import { writeJson, type JsonValue } from '../server/protocol/json.js';
 import type { V1Response } from '../server/protocol/envelope.js';
 import { rectZone, thresholdStrip, type MapZone, type VirtualWall } from '../shared/map.js';
 import { mapNameBlocker, loadedMapFlag, unsavedMapPresent, UNSAVED_MAP_FLAG, isSmartPlanSupported, isWaterSlideSupported } from '../shared/codes.js';
-import { saveMapIndex, mapIndexBlocker, mapSwitchedBlocker, editBlockedReason, MAP_SWITCH_MESSAGE, eraserTooCloseToDock, newEraserZones } from '../shared/mapEdit.js';
+import { keptEraserLimit, saveMapIndex, mapIndexBlocker, mapSwitchedBlocker, editBlockedReason, MAP_SWITCH_MESSAGE, eraserTooCloseToDock, newEraserZones } from '../shared/mapEdit.js';
 import { sameZones } from '../shared/verification.js';
 
 /* Expected strings copied from LocalRock's MapEditCommandsTest, CleanSequenceTest and RoomCleanModesTest (captures of the official app). */
@@ -122,6 +122,18 @@ describe('map edit payloads', () => {
     expect(j(withRetry(labStatusData(1, 0)))).toBe('{"data":[{"lab_status":1,"reserve_map":0}],"need_retry":1}');
     expect(j(withRetry(labStatusData(3, null)))).toBe('{"data":[{"lab_status":3}],"need_retry":1}');
     expect(j(labStatusData(1, null))).toBe('[{"lab_status":1}]');
+  });
+
+  it('learns how many removed areas the robot keeps', () => {
+    const a = rectZone(1000, 1000, 2000, 2000, 'ERASER');
+    const b = rectZone(3000, 1000, 4000, 2000, 'ERASER');
+    const c = rectZone(5000, 1000, 6000, 2000, 'ERASER');
+    expect(keptEraserLimit([a, b, c], [a, b], sameZones)).toBe(2);
+    expect(keptEraserLimit([a, b, c], [b, a], sameZones)).toBe(2);
+    expect(keptEraserLimit([a, b, c], [a, b, c], sameZones)).toBeNull();
+    // Nothing kept, or something else kept, proves no limit.
+    expect(keptEraserLimit([a, b, c], [], sameZones)).toBeNull();
+    expect(keptEraserLimit([a, b, c], [a, c], sameZones)).toBeNull();
   });
 
   it('keeps new removed areas clear of the dock', () => {
