@@ -1,7 +1,7 @@
-import { NEW_RECT_CARPET_FLAGS, MAX_MAP_COORD_MM, MAX_RESTRICTION_VERTICES, restrictionVertexCount, type MapZone, type VirtualWall } from '../../shared/map.js';
+import { NEW_RECT_CARPET_FLAGS, MAX_MAP_COORD_MM, MAX_RESTRICTION_VERTICES, restrictionVertexCount, zoneBounds, type MapZone, type VirtualWall } from '../../shared/map.js';
 import { FanPower, WaterBoxMode, isCustomizeModeSet, isSmartModeSet, mapNameBlocker, normalizeWaterMode, type RoomCleanMode } from '../../shared/codes.js';
 import type { SmartWashSettings } from '../../shared/dock.js';
-import { mapIndexBlocker } from '../../shared/mapEdit.js';
+import { MAX_ERASER_ZONES, mapIndexBlocker } from '../../shared/mapEdit.js';
 import { asInt, errorCode, isObject, type V1Response } from '../protocol/envelope.js';
 import { JsonDouble, type JsonValue } from '../protocol/json.js';
 import { MapEditError, RobotCommandError, RobotSilentError, RobotUnsupportedCommandError } from './errors.js';
@@ -451,6 +451,27 @@ export const setCarpetAreas = async (s: VacuumSession, carpets: MapZone[], mapIn
 
 export const setThresholds = async (s: VacuumSession, thresholds: MapZone[], mapIndex: number) =>
   requireApplied(await s.sendCommandRaw('app_set_smart_door_sill', encodeThresholdParams(thresholds, mapIndex), { timeoutMs: MAP_EDIT_TIMEOUT_MS }), 'app_set_smart_door_sill');
+
+/**
+ * {"map_index": n, "data": [[id, minX, maxY, maxX, maxY, maxX, minY, minX, minY], ...]}, the complete
+ * set of removed areas. The robot stores the axis-aligned bounds, so each entry is the bounding box.
+ * An empty data list clears every removal. Confirmed on a Qrevo S Pro (a326, firmware 02.49.24).
+ */
+export function encodeBeautifyBlocksParams(zones: MapZone[], mapIndex: number): JsonValue {
+  const problem = mapIndexBlocker(mapIndex);
+  if (problem) throw new MapEditError(problem);
+  if (zones.length > MAX_ERASER_ZONES) throw new MapEditError(`The robot stores at most ${MAX_ERASER_ZONES} removed areas`);
+  return {
+    map_index: mapIndex,
+    data: zones.map((z, id) => {
+      const b = zoneBounds(z);
+      return [id, coord(b.minX), coord(b.maxY), coord(b.maxX), coord(b.maxY), coord(b.maxX), coord(b.minY), coord(b.minX), coord(b.minY)];
+    }),
+  };
+}
+
+export const setBeautifyBlocks = async (s: VacuumSession, zones: MapZone[], mapIndex: number) =>
+  requireApplied(await s.sendCommandRaw('app_set_beautify_blocks', encodeBeautifyBlocksParams(zones, mapIndex), { timeoutMs: MAP_EDIT_TIMEOUT_MS }), 'app_set_beautify_blocks');
 
 export const mergeSegment = (s: VacuumSession, a: number, b: number) => sendData(s, 'merge_segment', mergeSegmentData(a, b));
 

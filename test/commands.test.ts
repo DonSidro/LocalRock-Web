@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanSequenceFor, customizeCleanModeData, encodeCarpetAreaParams, encodeGroundMaterialParams, encodeNameMultiMapParams,
-  encodeThresholdParams, labStatusData, mergeSegmentData, nameSegmentData, parseCleanSequence, parseCustomizeCleanMode,
+  encodeBeautifyBlocksParams, encodeThresholdParams, labStatusData, mergeSegmentData, nameSegmentData, parseCleanSequence, parseCustomizeCleanMode,
   parseSegmentRenumbering, roomCleanModesStored, saveMapData, sendDataCommand, splitLineAttempts, splitSegmentData,
   withRetry, SPLIT_FAILED_CODE, PARAM_FORMAT_REFUSED_CODE,
 } from '../server/vacuum/commands.js';
@@ -10,7 +10,7 @@ import { writeJson, type JsonValue } from '../server/protocol/json.js';
 import type { V1Response } from '../server/protocol/envelope.js';
 import { rectZone, thresholdStrip, type MapZone, type VirtualWall } from '../shared/map.js';
 import { mapNameBlocker, loadedMapFlag, unsavedMapPresent, UNSAVED_MAP_FLAG, isSmartPlanSupported, isWaterSlideSupported } from '../shared/codes.js';
-import { saveMapIndex, mapIndexBlocker } from '../shared/mapEdit.js';
+import { keptEraserLimit, saveMapIndex, mapIndexBlocker, mapSwitchedBlocker, editBlockedReason, MAP_SWITCH_MESSAGE, eraserTooCloseToDock, newEraserZones } from '../shared/mapEdit.js';
 import { sameZones } from '../shared/verification.js';
 
 /* Expected strings copied from LocalRock's MapEditCommandsTest, CleanSequenceTest and RoomCleanModesTest (captures of the official app). */
@@ -87,6 +87,18 @@ describe('map edit payloads', () => {
       .toBe('{"flags":[104064768,36929536],"map_index":0,"type":1,"zone_data":[[25744,26784,26536,26784,26536,25992,25744,25992],[24837,26196,25629,26196,25629,25404,24837,25404]]}');
   });
 
+  it('removed areas are the whole list of bounding boxes', () => {
+    const removed = rectZone(4000, 1000, 1500, 3500, 'ERASER');
+    expect(j(encodeBeautifyBlocksParams([removed], 0)))
+      .toBe('{"map_index":0,"data":[[0,1500,3500,4000,3500,4000,1000,1500,1000]]}');
+    expect(j(encodeBeautifyBlocksParams([], 1))).toBe('{"map_index":1,"data":[]}');
+    // A rotated shape still sends its axis-aligned bounds, which is what the robot erases.
+    const tilted = zone([1000, 2000, 1500, 3000, 2500, 2500, 2000, 1500], 'ERASER');
+    expect(j(encodeBeautifyBlocksParams([tilted], 0)))
+      .toBe('{"map_index":0,"data":[[0,1000,3000,2500,3000,2500,1500,1000,1500]]}');
+    expect(() => encodeBeautifyBlocksParams(Array.from({ length: 11 }, () => removed), 0)).toThrow(MapEditError);
+  });
+
   it('threshold strips rebuild the official app thresholds within 1 mm', () => {
     for (const t of [thresholdA, thresholdB]) {
       const r = thresholdStrip([Math.trunc((t.x0 + t.x3) / 2), Math.trunc((t.y0 + t.y3) / 2)], [Math.trunc((t.x1 + t.x2) / 2), Math.trunc((t.y1 + t.y2) / 2)]);
@@ -112,10 +124,56 @@ describe('map edit payloads', () => {
     expect(j(labStatusData(1, null))).toBe('[{"lab_status":1}]');
   });
 
+  it('learns how many removed areas the robot keeps', () => {
+    const a = rectZone(1000, 1000, 2000, 2000, 'ERASER');
+    const b = rectZone(3000, 1000, 4000, 2000, 'ERASER');
+    const c = rectZone(5000, 1000, 6000, 2000, 'ERASER');
+    expect(keptEraserLimit([a, b, c], [a, b], sameZones)).toBe(2);
+    expect(keptEraserLimit([a, b, c], [b, a], sameZones)).toBe(2);
+    expect(keptEraserLimit([a, b, c], [a, b, c], sameZones)).toBeNull();
+    // Nothing kept, or something else kept, proves no limit.
+    expect(keptEraserLimit([a, b, c], [], sameZones)).toBeNull();
+    expect(keptEraserLimit([a, b, c], [a, c], sameZones)).toBeNull();
+  });
+
+  it('keeps new removed areas clear of the dock', () => {
+    const dock = { x: 25000, y: 25000, angle: 0 };
+    const over = rectZone(24800, 24800, 25200, 25200, 'ERASER');
+    const near = rectZone(25250, 24000, 26000, 26000, 'ERASER');
+    const clear = rectZone(25301, 24000, 26000, 26000, 'ERASER');
+    expect(eraserTooCloseToDock([over], dock)).toBe(true);
+    expect(eraserTooCloseToDock([near], dock)).toBe(true);
+    expect(eraserTooCloseToDock([clear], dock)).toBe(false);
+    expect(eraserTooCloseToDock([near], null)).toBe(false);
+    expect(eraserTooCloseToDock([rectZone(24800, 24800, 25200, 25200, 'NO_GO')], dock)).toBe(false);
+    // An area the map already holds is not held to the rule; a moved one is.
+    expect(newEraserZones([near, clear], [near])).toEqual([clear]);
+    expect(newEraserZones([{ ...near, x0: near.x0 + 50 }], [near])).toHaveLength(1);
+  });
+
+  it('refuses edits made on a map the robot no longer has loaded', () => {
+    expect(mapSwitchedBlocker(1, 1)).toBeNull();
+    expect(mapSwitchedBlocker(null, 1)).toBeNull();
+    expect(mapSwitchedBlocker(1, null)).toBeNull();
+    expect(mapSwitchedBlocker(0, 1)).not.toBeNull();
+  });
+
+  it('holds map editing while a map switch settles', () => {
+    const map = { format: 'LEGACY' } as Parameters<typeof editBlockedReason>[0];
+    expect(editBlockedReason(map, false)).toBeNull();
+    expect(editBlockedReason(map, false, true)).toBe(MAP_SWITCH_MESSAGE);
+    expect(editBlockedReason(map, true, true)).not.toBe(MAP_SWITCH_MESSAGE);
+  });
+
   it('knows the save map index and loaded map', () => {
     expect(saveMapIndex([{ mapFlag: 0 }])).toBe(0);
     expect(saveMapIndex([])).toBeNull();
     expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }])).toBeNull();
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }], 1)).toBe(1);
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }], 0)).toBe(0);
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 1 }], 63)).toBeNull();
+    expect(saveMapIndex([{ mapFlag: 0 }, { mapFlag: 2 }], 1)).toBeNull();
+    expect(saveMapIndex([{ mapFlag: 1 }], 63)).toBe(1);
     expect(mapIndexBlocker(0)).toBeNull();
     expect(mapIndexBlocker(1)).toBeNull();
     expect(mapIndexBlocker(null)).not.toBeNull();
