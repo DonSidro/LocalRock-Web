@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ACTIVE_STATES, DockErrorCodes, FanPower, MopRoute, State, SWITCH_MAP_MODE_SMART, WaterBoxMode, isCleanEfficiencySupported,
-  describeError, describeState, isCustomizeModeSet, isSmartModeSet, isVacuumThenMopRepeatSupported, isVacuumThenMopSupported, mapNameBlocker, mapSavingEnabled, multiLevelEnabled, normalizeWaterMode, roomCleanModesFor,
+  describeError, describeState, isCustomizeModeSet, isDeepRouteSupported, isSmartModeSet, isVacuumThenMopRepeatSupported, isVacuumThenMopSupported, mapNameBlocker, mapSavingEnabled, multiLevelEnabled, normalizeWaterMode, roomCleanModesFor,
   type RoomCleanMode,
 } from '../../../shared/codes';
 import type { FloorMap, LastKnown, VacuumSnapshot } from '../../../shared/api';
@@ -685,7 +685,8 @@ function CleaningModePanel({ snap, rooms, busy, count, onCount, run, read }: {
       <Select label="Water flow" options={waterOptions} value={normalizeWaterMode(water)} disabled={busy} onChange={setWater} />
     </SettingRow>
   );
-  const routeOptions = type === 3 && !efficiency ? ROUTE_OPTIONS.filter(([c]) => c === MopRoute.STANDARD || c === MopRoute.FAST) : ROUTE_OPTIONS;
+  const baseRouteOptions = isDeepRouteSupported(snap.model) ? ROUTE_OPTIONS : ROUTE_OPTIONS.filter(([c]) => c !== MopRoute.DEEP);
+  const routeOptions = type === 3 && !efficiency ? baseRouteOptions.filter(([c]) => c === MopRoute.STANDARD || c === MopRoute.FAST) : baseRouteOptions;
   const routeRow = (
     <SettingRow title="Route">
       <Select label="Route" options={routeOptions} value={route} disabled={busy} onChange={setRoute} />
@@ -788,7 +789,7 @@ function RoomModesDialog({ snap, rooms, busy, run, read, onClose }: { snap: Vacu
                   </td>
                   <td>
                     {m.waterBoxMode !== WaterBoxMode.OFF
-                      ? <Select label={`${room.name} mop route`} options={ROUTE_OPTIONS} value={m.mopMode} disabled={busy} onChange={(r) => update({ ...m, mopMode: r })} />
+                      ? <Select label={`${room.name} mop route`} options={isDeepRouteSupported(snap.model) ? ROUTE_OPTIONS : ROUTE_OPTIONS.filter(([c]) => c !== MopRoute.DEEP)} value={m.mopMode} disabled={busy} onChange={(r) => update({ ...m, mopMode: r })} />
                       : <span className="muted">—</span>}
                   </td>
                   <td className="muted small">{roomModeSummary(m)}</td>

@@ -9,7 +9,7 @@ import { MapEditError, RobotSilentError } from '../server/vacuum/errors.js';
 import { writeJson, type JsonValue } from '../server/protocol/json.js';
 import type { V1Response } from '../server/protocol/envelope.js';
 import { rectZone, thresholdStrip, type MapZone, type VirtualWall } from '../shared/map.js';
-import { mapNameBlocker, loadedMapFlag, unsavedMapPresent, UNSAVED_MAP_FLAG, isSmartPlanSupported, isWaterSlideSupported } from '../shared/codes.js';
+import { mapNameBlocker, loadedMapFlag, unsavedMapPresent, UNSAVED_MAP_FLAG, isDeepRouteSupported, isSmartPlanSupported, isWaterSlideSupported } from '../shared/codes.js';
 import { saveMapIndex, mapIndexBlocker } from '../shared/mapEdit.js';
 import { sameZones } from '../shared/verification.js';
 
@@ -208,5 +208,14 @@ describe('cleaning order and per-room settings', () => {
     expect(isWaterSlideSupported('00000048009EFFFE')).toBe(false);
     expect(isSmartPlanSupported('0080000000000000')).toBe(true);
     expect(isSmartPlanSupported(null)).toBe(false);
+  });
+
+  it('hides Deep mop route on models that reject code 301', () => {
+    expect(isDeepRouteSupported('roborock.vacuum.a298')).toBe(false);
+    expect(isDeepRouteSupported('roborock.vacuum.a245')).toBe(false);
+    expect(isDeepRouteSupported('roborock.vacuum.a27')).toBe(true);
+    expect(isDeepRouteSupported('roborock.vacuum.a70')).toBe(true);
+    expect(isDeepRouteSupported(null)).toBe(true);
+    expect(isDeepRouteSupported(undefined)).toBe(true);
   });
 });
