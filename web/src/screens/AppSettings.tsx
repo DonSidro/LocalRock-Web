@@ -66,7 +66,7 @@ export function AppSettingsScreen() {
         <Panel title="Video">
           <SettingRow
             title="Experimental video"
-            sub="Show the Camera tab on robots with official remote viewing. Needs a server with camera support and a reachable TURN endpoint. Kept in this browser."
+            sub="Turn on live video and two-way calls on robots with official remote viewing. Needs a server with camera support and a reachable TURN endpoint. Kept in this browser."
           >
             <Switch label="Experimental video" checked={video} onChange={setVideoEnabled} />
           </SettingRow>
