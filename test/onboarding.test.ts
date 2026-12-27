@@ -3,6 +3,7 @@ import {
   RsaKeyPair, buildFrame, buildHelloPacket, buildWifiConfigPacket, parseFrame, parseHelloResponse, sanitizeStackServer,
   posixTzFromIana, countryDomainFromIana,
 } from '../server/onboarding/packets.js';
+import { onboardingSampleCount } from '../server/onboarding/onboarding.js';
 
 /* Vectors from LocalRock's tests/fixtures/onboarding_vectors.json (generated with python). */
 
@@ -76,6 +77,13 @@ describe('server stack and timezones', () => {
     expect(sanitizeStackServer('https://api-roborock.example.com')).toBe('roborock.example.com/');
     expect(sanitizeStackServer('https://192.168.1.10:555/admin')).toBe('192.168.1.10:555/');
     expect(() => sanitizeStackServer('  ')).toThrow();
+  });
+
+  it('counts both query_samples and V2 header_samples', () => {
+    expect(onboardingSampleCount({ query_samples: 2 })).toBe(2);
+    expect(onboardingSampleCount({ query_samples: 0, header_samples: 3 })).toBe(3);
+    expect(onboardingSampleCount({ query_samples: 1, header_samples: 2 })).toBe(3);
+    expect(onboardingSampleCount(null)).toBe(0);
   });
 
   it('maps timezones', () => {
