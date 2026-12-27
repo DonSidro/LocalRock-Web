@@ -160,7 +160,7 @@ export class Onboarding {
       try {
         const snap = await this.api.onboardingSession(sessionId);
         last = snap;
-        const samples = typeof snap['query_samples'] === 'number' ? snap['query_samples'] : 0;
+        const samples = onboardingSampleCount(snap);
         const hasKey = snap['has_public_key'] === true;
         const connected = snap['connected'] === true;
         const keyState = typeof snap['public_key_state'] === 'string' && snap['public_key_state'] ? ` (${snap['public_key_state']})` : '';
@@ -183,7 +183,7 @@ export class Onboarding {
     if (token !== this.pollToken) return;
     const connected = last?.['connected'] === true;
     const hasKey = last?.['has_public_key'] === true;
-    const samples = typeof last?.['query_samples'] === 'number' ? last['query_samples'] : 0;
+    const samples = onboardingSampleCount(last);
     const guidance = suffix(last?.['guidance']);
     if (connected) {
       this.finish(null, 'The vacuum reached the server, but its public key was never recovered, so it will appear in the list with no data. Factory-reset the vacuum and run Add vacuum again, keeping it next to the dock.' + guidance);
@@ -203,4 +203,11 @@ export class Onboarding {
 
 function suffix(guidance: unknown): string {
   return typeof guidance === 'string' && guidance.trim() ? ` ${guidance}` : '';
+}
+
+/** V2 robots recover their RSA public key from /region header signatures (`header_samples`) while `query_samples` stays 0. */
+export function onboardingSampleCount(snap: Record<string, unknown> | null | undefined): number {
+  const query = typeof snap?.['query_samples'] === 'number' ? snap['query_samples'] : 0;
+  const header = typeof snap?.['header_samples'] === 'number' ? snap['header_samples'] : 0;
+  return query + header;
 }
