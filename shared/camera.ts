@@ -23,6 +23,7 @@ const EXPERIMENTAL_VIDEO_MODELS: ReadonlySet<string> = new Set([
   'roborock.vacuum.a156', // Qrevo Edge
   'roborock.vacuum.a147', // Saros 10
   'roborock.vacuum.a144', // Saros 10R
+  'roborock.vacuum.a298', // Qrevo Edge 2 / QX Revo Ultra 2
 ]);
 
 export function cameraModelSupport(model: string | null | undefined): CameraModelSupport {
