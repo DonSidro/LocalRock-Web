@@ -409,6 +409,18 @@ export const MopRoute = {
   SMART: 306,
 } as const;
 
+/** Models that reject MopRoute.DEEP (301) and only accept Standard (300), Deep+ (303), and Fast (304). */
+const NO_DEEP_ROUTE_MODELS: ReadonlySet<string> = new Set([
+  'a245', // Qrevo Curv 2 Flow
+  'a298', // Qrevo Edge 2 / QX Revo Ultra 2
+]);
+
+export function isDeepRouteSupported(model: string | null | undefined): boolean {
+  if (!model) return true;
+  const suffix = model.split('.').pop();
+  return !suffix || !NO_DEEP_ROUTE_MODELS.has(suffix);
+}
+
 /** States in which the robot is out doing something and map or settings edits are refused. */
 export const ACTIVE_STATES: ReadonlySet<number> = new Set([
   State.STARTING,
