@@ -14,13 +14,14 @@ describe('camera models', () => {
     expect(cameraModelSupport(null)).toBe('UNAVAILABLE');
   });
 
-  it('an experimental model connects only after opting in, and never gets robot controls', () => {
+  it('an experimental model connects only after opting in; every viewable model can be driven', () => {
     expect(cameraCanConnect('EXPERIMENTAL', false)).toBe(false);
     expect(cameraCanConnect('EXPERIMENTAL', true)).toBe(true);
     expect(cameraCanConnect('TESTED', false)).toBe(true);
     expect(cameraCanConnect('UNAVAILABLE', true)).toBe(false);
-    expect(cameraAllowsRobotControls('EXPERIMENTAL')).toBe(false);
     expect(cameraAllowsRobotControls('TESTED')).toBe(true);
+    expect(cameraAllowsRobotControls('EXPERIMENTAL')).toBe(true);
+    expect(cameraAllowsRobotControls('UNAVAILABLE')).toBe(false);
   });
 });
 

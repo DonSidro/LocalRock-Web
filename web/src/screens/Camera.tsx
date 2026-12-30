@@ -10,16 +10,17 @@ import { LiveSession } from '../camera/session';
 import { Icon } from '../icons';
 import { MapView } from '../map/MapView';
 import { useVacuum } from '../store';
-import { ConfirmDialog, Dialog, Field, IconButton, Link, Spinner } from '../ui';
+import { ConfirmDialog, Dialog, Field, IconButton, Kbd, Link, Spinner, isTypingTarget } from '../ui';
 
 /*
  * Camera live view, ported from LocalRock's CameraLiveViewScreen.kt, CameraVideoControls.kt and
  * CameraCleaningButton.kt (app 1.5.0).
  *
- * Only models with official remote viewing get here: the S7 MaxV is tested and keeps its robot
- * controls; the others need an opt-in that starts unchecked every visit, and get video and audio
- * only. The existing PIN or pattern is checked before the viewer opens; it is kept in memory while
- * this page is open and visible, and never stored or reset. Hiding or leaving the page closes video.
+ * Only models with official remote viewing get here: the S7 MaxV is tested; the others need an
+ * opt-in that starts unchecked every visit, which opens video, audio and the viewer's robot
+ * controls (the same app_rc_* commands the Remote tab already sends). The existing PIN or
+ * pattern is checked before the viewer opens; it is kept in memory while this page is open and
+ * visible, and never stored or reset. Hiding or leaving the page closes video.
  */
 
 type FitMode = 'fill' | 'fit';
@@ -121,6 +122,39 @@ export function CameraScreen({ duid }: { duid: string }) {
     v.muted = !(s.voice.active && !s.voice.robotMuted);
   });
 
+  // Arrow keys drive while the viewer is open, like holding the pad's buttons: key-down drives,
+  // key-up or a lost window focus releases, Space stops movement and any Go or Home run.
+  // Keystrokes are left to inputs, and to dialogs when one is open.
+  useEffect(() => {
+    if (!viewer || !controls || options || confirmEnd || confirmHome) return;
+    const direction = (e: KeyboardEvent): DriveDirection | null =>
+      e.key === 'ArrowUp' ? 'FORWARD' : e.key === 'ArrowDown' ? 'BACKWARD'
+        : e.key === 'ArrowLeft' ? 'LEFT' : e.key === 'ArrowRight' ? 'RIGHT' : null;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (isTypingTarget(e.target)) return;
+      if (e.key === ' ') {
+        e.preventDefault();
+        motion.current?.stop(true);
+        return;
+      }
+      const d = direction(e);
+      if (!d) return;
+      e.preventDefault();
+      motion.current?.hold(d);
+    };
+    const onKeyUp = (e: KeyboardEvent) => { if (direction(e)) motion.current?.release(); };
+    const releaseAll = () => motion.current?.release();
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', releaseAll);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', releaseAll);
+      releaseAll();
+    };
+  }, [viewer, controls, options, confirmEnd, confirmHome]);
+
   if (!snap) return <div className="tab-page"><div className="empty"><Spinner big /></div></div>;
   if (!available) {
     return (
@@ -176,7 +210,7 @@ export function CameraScreen({ duid }: { duid: string }) {
               <div className="callout small">
                 <Icon name="info" />
                 <div className="col tight">
-                  <span>Video on this model is untested with LocalRock. Driving, Go, docking and cleaning controls stay off here.</span>
+                  <span>Video on this model is untested with LocalRock. Turning it on also unlocks driving, Go, docking and cleaning from the live view.</span>
                   <label className="row small" style={{ gap: 8 }}>
                     <input
                       type="checkbox"
@@ -218,7 +252,7 @@ export function CameraScreen({ duid }: { duid: string }) {
             </button>
             <p className="muted tiny">
               Remote viewing has to be switched on once in the official Roborock app, while the robot is on Roborock's servers.
-              Driving and Pin-and-Go are available on the S7 MaxV.
+              The live view drives the robot, with Pin-and-Go on the map; the S7 MaxV is the tested model.
             </p>
           </div>
         </div>
@@ -306,7 +340,14 @@ export function CameraScreen({ duid }: { duid: string }) {
             </div>
           </div>
         )}
-        {panel === 'drive' && controls && <div className="camera-drive">{drivePad}</div>}
+        {panel === 'drive' && controls && (
+          <div className="camera-drive">
+            {drivePad}
+            <p className="camera-drive-keys muted tiny">
+              <Kbd>↑</Kbd> <Kbd>↓</Kbd> <Kbd>←</Kbd> <Kbd>→</Kbd> hold to drive · <Kbd>Space</Kbd> stop
+            </p>
+          </div>
+        )}
 
         <div className="camera-bar">
           {controls && (

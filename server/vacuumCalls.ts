@@ -209,9 +209,9 @@ export const CALLS: Record<string, Call> = {
     const resp = await repo.session.sendCommandRaw(method, params as Record<string, string>);
     return { result: resp.result, error: resp.error };
   }),
-  /** The live view's driving, Go, dock and cleaning controls (CameraMotionController.kt): the tested model only. */
+  /** The live view's driving, Go, dock and cleaning controls (CameraMotionController.kt): robots with remote viewing, as in the app. */
   cameraControl: read(async (repo, a) => {
-    if (!cameraAllowsRobotControls(cameraModelSupport(repo.info.model))) throw new UserError('Video controls are only available on the tested camera model');
+    if (!cameraAllowsRobotControls(cameraModelSupport(repo.info.model))) throw new UserError('This robot has no remote viewing to control from the video');
     const method = str(a['method'], 'method', 64);
     if (!CAMERA_CONTROL_METHODS.has(method)) throw new UserError('Not a video control command');
     let params: JsonValue = [];

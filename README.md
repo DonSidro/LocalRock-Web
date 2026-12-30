@@ -68,8 +68,8 @@ Everything the app does, laid out for a desktop browser:
   official remote viewing: the S7 MaxV is tested; other known models need an opt-in each visit.
   The existing PIN or pattern is checked first and kept in memory only. Two-way audio calls with
   this browser's microphone, full screen with fill or fit, reconnect in SD and connection tests.
-  On the S7 MaxV the viewer also drives (hold a direction), does Pin-and-Go on an inset map, pauses
-  and resumes a clean, stops movement and sends the robot home
+  The viewer is also remote control: hold a direction (buttons or arrow keys) to drive, Space to
+  stop, Pin-and-Go on an inset map, pause and resume a clean, send the robot home
 - Robot alerts (errors, finished cleans, dock problems) as in-page messages and, if you allow it,
   browser notifications
 - Add vacuum (Wi-Fi pairing through the server's admin API)

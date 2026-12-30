@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
+import { cameraModelSupport, cameraShowsEntry } from '../../../shared/camera';
 import { call } from '../api';
-import { toast } from '../store';
-import { IconButton, Kbd, Panel, isTypingTarget } from '../ui';
+import { toast, useVacuum } from '../store';
+import { IconButton, Kbd, Link, Panel, isTypingTarget } from '../ui';
 
 /*
  * Remote control, from LocalRock's RemoteControlScreen: each press moves the robot for 1.5 s.
@@ -17,6 +18,8 @@ const MOVES: Record<string, [number, number]> = {
 
 export function RemoteScreen({ duid }: { duid: string }) {
   const inFlight = useRef(false);
+  const { snap } = useVacuum(duid);
+  const hasCamera = cameraShowsEntry(cameraModelSupport(snap?.model));
 
   useEffect(() => {
     void call(duid, 'rcStart').catch((e: Error) => toast(e.message, true));
@@ -64,6 +67,11 @@ export function RemoteScreen({ duid }: { duid: string }) {
             Each press moves the robot for 1.5 seconds. Use <Kbd>↑</Kbd> <Kbd>↓</Kbd> <Kbd>←</Kbd> <Kbd>→</Kbd> to drive and <Kbd>Space</Kbd> to stop.
             Remote mode ends when you leave this tab.
           </p>
+          {hasCamera && (
+            <p className="muted small center">
+              Want to see what you're driving? The <Link to={{ name: 'vacuum', duid, tab: 'camera' }}>Camera tab</Link> drives with the live picture.
+            </p>
+          )}
         </div>
       </Panel>
     </div>
