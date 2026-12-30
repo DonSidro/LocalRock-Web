@@ -299,7 +299,7 @@ async function main() {
   const cam = await call(S8, 'cameraRpc', { method: 'check_homesec_password', params: { password: '81dc9bdb52d04dc20036dbd8313ed055' } });
   check(!cam.ok && /no supported camera/.test(cam.error ?? ''), `camera refused for a model without remote viewing (${cam.error ?? 'ok'})`);
   const ctl = await call(S8, 'cameraControl', { method: 'app_rc_start', params: [] });
-  check(!ctl.ok && /tested camera model/.test(ctl.error ?? ''), 'video controls refused on an untested model');
+  check(!ctl.ok && /no remote viewing/.test(ctl.error ?? ''), 'video controls refused on a model without remote viewing');
 
   // B01 robot
   ws.send(JSON.stringify({ t: 'watch', duid: CURV }));

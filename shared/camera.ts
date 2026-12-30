@@ -31,8 +31,13 @@ export function cameraModelSupport(model: string | null | undefined): CameraMode
 }
 
 export const cameraShowsEntry = (s: CameraModelSupport) => s !== 'UNAVAILABLE';
-/** Driving, Go, docking and cleaning from the viewer are for the tested model only. */
-export const cameraAllowsRobotControls = (s: CameraModelSupport) => s === 'TESTED';
+/**
+ * The viewer's drive, Go, dock and cleaning commands: every model that can hold a live view. They
+ * are the same app_rc_* commands the Remote tab already sends on every robot, so the viewer adds
+ * no control path the tab does not have. The tested model always gets them; an experimental one
+ * through the same per-visit opt-in its video needs.
+ */
+export const cameraAllowsRobotControls = (s: CameraModelSupport) => cameraShowsEntry(s);
 export const cameraCanConnect = (s: CameraModelSupport, testingEnabled: boolean) => s === 'TESTED' || (s === 'EXPERIMENTAL' && testingEnabled);
 
 // ---- Cleaning from the viewer ------------------------------------------------------------------
